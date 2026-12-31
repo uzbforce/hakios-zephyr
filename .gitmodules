@@ -1,0 +1,3 @@
+[submodule "ports/hakios-device-zephyr"]
+	path = ports/hakios-device-zephyr
+	url = https://github.com/uzbforce/hakios-device-zephyr.git

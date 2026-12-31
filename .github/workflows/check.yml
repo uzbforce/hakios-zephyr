@@ -1,0 +1,33 @@
+# Workspace checks on every push and pull request. Lightweight: no Darwin toolchain.
+# It checks the scripts and runs the device package check against the kernel branch `zephyr`.
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Shell scripts parse
+        run: |
+          for script in workbench/*.sh; do bash -n "$script"; done
+      - name: Python scripts compile
+        run: python3 -m py_compile workbench/*.py
+      - name: Device package validates against the kernel branch zephyr
+        run: |
+          git clone --depth 1 -b zephyr https://github.com/uzbforce/hxnu-mainline-kernel.git ../kernel
+          ../kernel/tools/device.py add --from "$GITHUB_WORKSPACE/ports/hakios-device-zephyr"
+          ../kernel/tools/boards.py check
+      - name: Docs mention the published repositories
+        run: |
+          grep -q 'uzbforce/hxnu-mainline-kernel' README.md
+          grep -q 'uzbforce/hakios-device-zephyr' README.md

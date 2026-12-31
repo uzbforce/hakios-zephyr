@@ -1,0 +1,24 @@
+# Large or third-party files that must not go into the workspace's own git, if one is made.
+/upstream/
+/reference/
+/tools/
+/firmware-extract/
+
+/build/
+/logs/
+/pics/
+/workbench/ref-alioth-usb/
+__pycache__/
+*.pyc
+
+# Never commit vendor firmware, device-tree dumps, Apple files or identities (anywhere).
+*.dtb
+*.dtbo
+*.img
+*.ipsw
+*.im4p
+*.apfs
+*.dmg
+DeviceTree*.bin
+identity.bin
+firmware-extract/live/

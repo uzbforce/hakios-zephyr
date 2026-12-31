@@ -1,0 +1,140 @@
+# Test matrix and phone-run runbook
+
+Last updated: 2026-12-30. Sources: `upstream/hakios-xnu-kernel/Documentation/{porting,boot-args,images}.md`,
+`build.config.bench`, `./bench` headers.
+
+## Rules for every phone run
+
+1. **RAM only.** Start with `fastboot boot …` / `./bench run` / `tools/opencore.sh boot <EFI>`. No
+   `fastboot flash`, no `erase`, no `format`. Do not use the OpenCore `save` profile and never pass
+   `ufs_write=1` while testing.
+2. Rollback: hold Power ~15 s (or `fastboot reboot`); Android boots again. No data is lost. The
+   boot chain may write a small log to the `logdump` partition; that is expected.
+3. Battery > 50 %. Have the stock image copies at `Documents/firmware/...` at hand.
+4. One variable at a time. Record: date/time, git commit of kernel/loader, board package hash,
+   defconfig/boot args, what was on the screen (photo), where the log is (`logs/…`), result.
+5. Red screen (OpenDuet fault) = stop, photograph the text, reboot, debug on QEMU/host first.
+6. No screen change and no USB/ADB after ~20 s = hang: hold Power ~15 s, note the phase.
+
+## 0. Host-only checks (no phone)
+
+| Check | Command (in `upstream/hakios-xnu-kernel` unless noted) | Passing means |
+| --- | --- | --- |
+| Loader builds | `make loader` | `arch/arm64/boot/loader.efi` rebuilt without warnings |
+| Board package valid | `tools/device.py add --from ../../ports/hakios-device-zephyr` then `tools/boards.py check` | no reasons printed, exit 0 |
+| Board next steps | `tools/boards.py status zephyr` / `tools/boards.py doctor zephyr` | lists features and remaining `TO FILL IN`; doctor exits 0 only when check passes |
+| Board vs live tree | `tools/boards.py compare zephyr --dts ../../firmware-extract/live/live.dts` | every value `same`, differences are understood |
+| Kernel builds | `. ../../workbench/env.sh` then `kernel/build.sh -j8` (or with `XNU_CPU_FLAGS=…`) | `build.sh: kernel: … (bytes), linked with cctools's tools` |
+| Upstream checks | `make boards-check`, `make kconfig-check`, targeted `workbench/*_test` | pass (see `PORTING_STATUS.md` for the two known upstream `make check` failures) |
+| Kernel in QEMU | `QEMU_MEMORY=4G make qemu` | kernel boots to its first process; its tests pass |
+| OpenDuet chain in QEMU | `tools/opencore.sh qemu <EFI> --duet` | OpenDuet → loader → kernel on QEMU `virt` |
+| ARMv8.0 on QEMU | `QEMU_CPU=cortex-a72 QEMU_MEMORY=4G make qemu` | only after G1 is solved: kernel boots on a v8.0 CPU |
+
+## 1. HakiOS `./bench` defconfigs (phone)
+
+From `Documentation/porting.md` §5 and `./bench`:
+
+| Defconfig | What it runs | When to use on zephyr |
+| --- | --- | --- |
+| `phone_first` | One core, every hardware feature off, console on the screen, failures described | **Phase 4**: first kernel run on the A73 |
+| `phone_look` | Every "look only" driver level (clocks, thermal, cpufreq, buttons, battery, …), all cores, GPU/Wi-Fi/sound off | After first boot; compare with Android values |
+| `phone_metal` | `phone_look` + GPU, Metal, Wi-Fi | After the A610v2 GPU driver exists |
+| `phone_ufs_check` | Reads partitions through the kernel's own UFS driver and compares every byte with the loader's reads (`ufs: native check:` lines) | Before `phone_perf`; `DIFFERENT` or `STOP` = do not continue |
+| `phone_perf` | Clocks + kernel UFS driver (`ufs_native=1`) | Only after `phone_ufs_check` passes |
+| `phone_bt` | `phone_metal` + `bt=2` (controller handed to `bluetoothd`) | When BT exists; test with Settings switch |
+| `phone_ufs_bench` | UFS read throughput with 1–31 reads in flight, back to loader | Optional, after UFS works |
+
+Typical use:
+
+```sh
+cd upstream/hakios-xnu-kernel
+. ../../workbench/env.sh
+BENCH_BOARD=zephyr BENCH_DEFCONFIG=phone_first ./bench run   # then: ./bench log, make logcheck
+BENCH_BOARD=zephyr BENCH_DEFCONFIG=phone_look ./bench run
+```
+
+`BENCH_BOARD=zephyr make ready` checks the host-side prerequisites before the phone is connected.
+`bench` refuses a phone whose `fastboot getvar product` is not the board's `boot { fastboot-product }`.
+
+## 2. Boot arguments relevant to zephyr (`Documentation/boot-args.md`)
+
+| Argument | Levels / values | Meaning / what to look for |
+| --- | --- | --- |
+| `cpus=N` | 1, 2, 4 | kernel starts on boot core and takes the next N-1 cores from the loader's list; start with 1, end with 4 (A73s only) |
+| `bootcpu=N` | 0–7 (loader argument, not kernel) | loader wakes MPIDR of core N and runs the kernel there while UEFI stays on the boot core; N=4 → A73 core 0 (`0x100`) with cluster-aware layout |
+| `cpumask=M` | bitmask by position in the list | select specific cores later |
+| `small_cores=` | mask | handled by the platform `small-cores`; A53s stay parked |
+| `gpu=1` / `metal=1` | 0/1 | GPU driver steps / Metal user space; needs a working A610v2 driver first |
+| `fb_scan=1`, `fb_hz=120` | | command-mode panel scan sync; zephyr panels are video mode → probably not applicable; frames are drawn on a timer |
+| `backlight=1`, `backlight=2` | 1 read-only, 2 apply | needs `clocks { }` offsets + `backlight { type = "dcs" }` |
+| `thermal=1`, `thermal=2` | 1 read, 2 limit | compare temperatures with Android |
+| `cpufreq=1` | | log `cpufreq: group N …: row A -> B …, NNNN MHz` |
+| `ddr=1`, `ddr=2` | | RPMh memory bandwidth vote |
+| `buttons=1` | | log PMIC arbiter version, keys found, each press/release |
+| `touchscreen=-1`, `touchscreen=1` | -1 read only, 1 full | touch driver bring-up; `touch_flip` mirrors axes |
+| `sensors=1`, `sensors=2` | 1 identity, 2 sample at 104 Hz | only for the AP-I2C IMU drivers (may not apply to zephyr's sensor DSP) |
+| `wifi=1` | | Wi-Fi driver log; needs the WCN3950 driver |
+| `bt=-1`, `bt=1`, `bt=2` | -1 inspect, 1 identify, 2 hand to Darwin | Bluetooth bring-up |
+| `adsp=1` | | audio DSP services |
+| `modem=1` | | modem driver (SM7325-tied today) |
+| `ufs=2`, `ufs_native=1` | | kernel's own UFS driver (after `phone_ufs_check`) |
+| `rtc=0` | 0 leaves RTC alone (default) | read-only RTC status is printed when enabled |
+| `var_apfs=1` | | RAM data volume (default when no `storage { }`); **keep the default while testing** |
+
+Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile, any storage
+`storage { }` section (none exists in the draft package).
+
+## 3. Expected log lines, phase by phase
+
+| Phase | Look for | Meaning |
+| --- | --- | --- |
+| 3 (OpenDuet) | screen stripes white/blue/green/yellow; OpenDuet text lines | OpenDuet started, read the DTB, mapped RAM, copied payload, started loading |
+| 3 (loader) | `display 1080x2396 at 0x…` (or the live panel size), `platform zephyr` | framebuffer found and matches `loader { fb-base }` |
+| 4 (kernel) | `board: zephyr (Xiaomi Redmi Note 17 4G (p19a), sm6225): no features listed` | kernel found its board row (`/chosen/darwin-board`) |
+| 4 (kernel) | `MiniIOMobileFramebuffer: display … on a panel of …` | UEFI framebuffer became the display |
+| 5 | launchd, then SpringBoard drawn in software | Darwin user space is up |
+| 6 `buttons=1` | `buttons: PMIC arbiter version 0x…`, key peripheral lines, press/release | PMIC arbiter + keys work |
+| 6 `thermal=1` | `thermal: hottest sensor NN.N C` | TSENS works, plausible vs Android |
+| 6 `cpufreq=1` | `cpufreq: group 0/1 …: row A -> B …, NNNN MHz` | OSM cpufreq works |
+| 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works |
+| 6 `gpu=1` | `adreno: NAME: Adreno 610 … (chip 0x6010001)`, numbered steps to GPU clock measured | A610v2 driver works |
+| 6 `phone_ufs_check` | `ufs: native check:` all match | kernel UFS driver reliable |
+
+## 4. Android comparison commands (for `phone_look` data)
+
+Run while Android is booted (normal adb shell; root only where needed):
+
+| What | Command | Compare with |
+| --- | --- | --- |
+| Thermal | `dumpsys thermalservice` or `for z in /sys/class/thermal/thermal_zone*; do echo $z $(cat $z/type) $(cat $z/temp); done` | `thermal=1` hottest sensor |
+| CPU freq | `for c in /sys/devices/system/cpu/cpu[0-7]; do echo $c $(cat $c/cpufreq/scaling_cur_freq) $(cat $c/cpufreq/cpuinfo_max_freq); done` | `cpufreq=1` rows (max frequencies: read live from `cpuinfo_max_freq`) |
+| GPU | `cat /sys/class/kgsl/kgsl-3d0/gpu_available_frequencies; cat /sys/class/kgsl/kgsl-3d0/gpu_model` | `gpu=1` speeds |
+| Battery | `dumpsys battery` | `battery=1` state of charge |
+| Backlight | `cat /sys/class/backlight/*/max_brightness` and `brightness` | `backlight { max }` |
+| Touch | `getevent -pl` (names of input devices) | touch driver identity |
+| Wi-Fi | `dumpsys wifi | grep -E 'mWifiInfo|SSID|MacAddress'` | `wifi=1` log |
+| RTC | `date`, `dumpsys alarm | grep -i rtc` | `hw.rtc_seconds` |
+
+(Read-only; `dumpsys` may need root for some sections.)
+
+## 5. Phone-run record sheet (copy for each run)
+
+```
+Date/time:
+Kernel commit:            (git -C upstream/hakios-xnu-kernel rev-parse --short HEAD; plus local diff)
+Loader build:             (sha256 of loader.efi)
+Package:                  (ports/hakios-device-zephyr commit/hash; live-derived or draft?)
+Defconfig / boot args:
+Phone state:              (battery %, slot, build)
+What was on screen:       (photo name in logs/photos/)
+Log file:                 (logs/…)
+Result:                   (pass / fail at step)
+Notes / next action:
+```
+
+## 6. Stop conditions
+
+- OpenDuet red screen: photograph, reboot, do not repeat until the cause is fixed on host/QEMU.
+- Two consecutive hangs at the same log point: stop, fix on host/QEMU.
+- Any sign of storage write (`ufs_write=1`, `save` profile, `storage { }` in package): abort the run.
+- Overheating / phone hot at boot: power down, wait; check with `thermal=1` first later.

@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en" data-lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HackiOS Ports — community device sources</title>
+<meta name="description" content="Community registry of HackiOS device ports: Darwin on Qualcomm phones. Find a port for your phone, publish your own sources, share screenshots on the forum.">
+<script src="/boot.js"></script>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="alternate" type="application/atom+xml" title="HackiOS ports" href="/feed.xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HackiOS">
+<meta property="og:title" content="HackiOS Ports — Darwin on Android phones">
+<meta property="og:description" content="Find a HackiOS port for your phone, read its code in the browser, or publish your own.">
+<meta property="og:url" content="https://hakios-developers.com/">
+<meta property="og:image" content="https://hakios-developers.com/og.jpg">
+<meta property="og:image:width" content="800">
+<meta property="og:image:height" content="420">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#110a0b">
+</head>
+<body>
+<svg class="svg-defs" aria-hidden="true" focusable="false"><defs>
+  <filter id="liquid-filter" x="-25%" y="-25%" width="150%" height="150%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.012 0.025" numOctaves="2" seed="8" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="B"/>
+  </filter>
+</defs></svg>
+<div class="opening" id="opening" aria-hidden="true">
+  <div class="opening__top"><span>HACKIOS</span><span>DARWIN ON ANDROID</span></div>
+  <div class="opening__word"><span><i>Hack</i></span><span><i>iOS</i></span></div>
+  <div class="opening__foot"><span>XNU · QUALCOMM</span><b class="opening__count">000</b></div>
+  <span class="opening__line"><i></i></span>
+</div>
+<div class="scene-shell" aria-hidden="true">
+  <div class="scene-poster"><img src="/hero.png" alt="" width="900" height="900"></div>
+  <canvas class="scene-canvas"></canvas>
+</div>
+<div class="scene-vignette" aria-hidden="true"></div>
+<div class="scene-grain" aria-hidden="true"></div>
+
+<header class="top">
+  <span class="top-glass" aria-hidden="true"></span>
+  <canvas class="top-lights" aria-hidden="true"></canvas>
+  <a class="mark" href="#/" aria-label="HackiOS"><svg class="brand__mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M23 15 18 5M41 15l5-10"/><path d="M9.5 35C9.5 22 19.5 14 32 14c10.5 0 19 5.6 21.6 14.6-4.2.4-7.2 3-8.2 6.4z"/><path d="M11 41.5h34c.6 3.6 3.3 6 6.9 6.3C49.8 53 45.6 58 40.5 58c-3 0-5.4-1.3-8.5-1.3S26.5 58 23.5 58C16 58 11 49 11 41.5z"/><circle class="brand__eye" cx="24" cy="27" r="2.4"/><circle class="brand__eye" cx="38.5" cy="27" r="2.4"/></svg><span class="word"><b>Hack</b>iOS</span></a>
+  <a class="git-live" id="live" href="#/ports" hidden></a>
+  <nav class="nav" id="nav">
+    <a href="#/ports"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg><span data-i18n="nav.ports">Ports</span></a>
+    <a href="#/forks"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 7v10M17 10c0 4-10 2-10 7"/></svg><span data-i18n="nav.forks">Forks</span></a>
+    <a href="#/docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg><span data-i18n="nav.docs">Docs</span></a>
+    <a href="#/forum"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H6a2 2 0 0 1-2-2z"/></svg><span data-i18n="nav.forum">Forum</span></a>
+    <a href="#/feedback"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span data-i18n="nav.feedback">Ideas</span></a>
+    <a href="#/faq"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7"/><path d="M12 17h.01"/></svg><span data-i18n="nav.faq">FAQ</span></a>
+    <a href="#/token"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 8v8M15 8v8M9 12h6"/></svg><span data-i18n="nav.token">Token</span></a>
+    <a href="#/submit" class="nav-submit"><span data-i18n="nav.submit">Submit a port</span></a>
+  </nav>
+  <div class="tools">
+    <button type="button" class="pal-btn" id="pal-btn" data-i18n-aria="pal.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button>
+    <div class="langs" id="langs" role="group" data-i18n-aria="lang"></div>
+    <button type="button" class="icon-button still-btn" id="still-btn" aria-pressed="false" aria-label="Pause the 3D scene"><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg></button>
+    <button type="button" class="theme-btn" id="theme-btn" data-i18n-aria="theme"><span></span></button>
+    <button type="button" class="note-btn" id="note-btn" aria-expanded="false" aria-controls="note-box" hidden data-i18n-aria="nt.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><b hidden></b></button>
+    <a class="me" id="me-slot" href="#/forum" hidden></a>
+    <a href="#/submit" class="icon-button submit-btn" data-i18n-aria="nav.submit" aria-label="Submit a port"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+    <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="nav" data-i18n-aria="nav.menu"><span></span></button>
+  </div>
+  <div class="note-box" id="note-box" hidden></div>
+</header>
+
+<main>
+
+<!-- ============================================================ HOME -->
+<div id="view-home" class="view">
+
+  <section class="hero" id="hero">
+    <div class="hero-stage">
+      <div class="hero-meta" aria-hidden="true"><span>HACKIOS / DARWIN ON ANDROID</span><span>XNU · QUALCOMM · DARWIN</span></div>
+      <p class="hero-side" data-i18n="hero.cap">Darwin on Qualcomm phones — sources from the people who ported them</p>
+      <h1 class="hero-title"><span aria-hidden="true">HACK</span><span aria-hidden="true">iOS</span><span class="sr"><span data-i18n="hero.l1">HackiOS ports</span> <span data-i18n="hero.and">and</span> <span data-i18n="hero.l2">devices</span></span></h1>
+      <div class="hero-caption"><span class="caption-rule"></span><p class="hero-lead" data-i18n="hero.lead"></p></div>
+      <button type="button" class="orb-link hero-orb" data-go="#hero-more" data-i18n-aria="hero.go"><span class="orb-link__liquid" aria-hidden="true"></span><svg class="orb-link__rings" viewBox="0 0 100 100" aria-hidden="true"><circle class="orb-ring orb-ring--outer" cx="50" cy="50" r="47"/><circle class="orb-ring orb-ring--inner" cx="50" cy="50" r="39"/></svg><svg class="orb-link__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+      <div class="scroll-cue" aria-hidden="true"><span data-i18n="hero.cue">Scroll to enter</span><i></i></div>
+    </div>
+
+    <div class="hero-more" id="hero-more">
+    <div class="find">
+      <label for="find-q" class="sr" data-i18n="find.label">Is your phone here?</label>
+      <div class="find-box">
+        <span class="prompt" aria-hidden="true">&gt;</span>
+        <input id="find-q" type="search" autocomplete="off" spellcheck="false" autocapitalize="off" data-i18n-ph="find.ph" placeholder="codename, model or chip — try renoir">
+      </div>
+      <div class="find-out" id="find-out" aria-live="polite"></div>
+    </div>
+
+    <div class="hero-btns">
+      <a class="btn" href="#/submit" data-i18n="hero.btn2">Put your sources up</a>
+      <a class="text-link" href="#/ports"><span data-i18n="hero.btn1">Browse ports</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+    </div>
+
+    <dl class="facts">
+      <div><dt data-i18n="badge.ports">Builds listed</dt><dd id="stat-ports">—</dd></div>
+      <div><dt data-i18n="badge.socs">Chips covered</dt><dd id="stat-socs">—</dd></div>
+      <div><dt data-i18n="badge.brands">Brands</dt><dd id="stat-brands">—</dd></div>
+      <div><dt data-i18n="badge.week">Updated this week</dt><dd id="stat-updated">—</dd></div>
+    </dl>
+    </div>
+  </section>
+
+  <section class="updates" id="sec-updates">
+    <h2 class="paren"><span>(</span><b data-i18n="up.title">Updates</b><span>)</span></h2>
+    <p class="lead" data-i18n="up.lead"></p>
+    <div id="updates" class="up-list" aria-live="polite"></div>
+  </section>
+
+  <section class="ports" id="sec-ports">
+    <h2 class="paren"><span>(</span><b data-i18n="ports.title">Ports</b><span>)</span></h2>
+
+    <div id="port-list" class="port-list" aria-live="polite"></div>
+    <p class="cap list-foot"><span id="list-count"></span> <a href="#/submit" data-i18n="list.cta">Your phone is not here? Add your port →</a></p>
+
+    <div class="teasers">
+    <a class="forks-teaser" id="forks-teaser" href="#/forks" hidden>
+      <b id="teaser-n"></b>
+      <span class="what"><span data-i18n="forks.teaser">forks on GitHub</span><small id="teaser-a"></small></span>
+      <span class="go" data-i18n="forks.teaser.go">Browse the forks →</span>
+    </a>
+
+    <a class="forks-teaser" id="forum-teaser" href="#/forum" hidden>
+      <b id="fteaser-n"></b>
+      <span class="what"><span id="fteaser-t"></span><small id="fteaser-a"></small></span>
+      <span class="go" data-i18n="fm.teaser.go">Open the forum →</span>
+    </a>
+
+    <a class="forks-teaser" id="fb-teaser" href="#/feedback">
+      <b id="fb-teaser-n">+</b>
+      <span class="what"><span data-i18n="fb.teaser">Something missing?</span><small data-i18n="fb.teaser.d"></small></span>
+      <span class="go" data-i18n="fb.teaser.go">Open the ideas →</span>
+    </a>
+    </div>
+    <div class="forum-strip" id="forum-strip" hidden></div>
+
+    <div class="wanted" id="wanted" hidden>
+      <p class="cap"><b data-i18n="wanted.title">Most wanted</b> <span data-i18n="wanted.hint"></span></p>
+      <div class="chips" id="wanted-list"></div>
+      <p class="msg" id="wanted-msg" role="status"></p>
+    </div>
+  </section>
+
+  <section class="how" id="sec-how">
+    <h2 class="paren"><span>(</span><b data-i18n="about.title">How it works</b><span>)</span></h2>
+    <p class="lead" data-i18n="about.p"></p>
+    <ol class="steps">
+      <li><b data-i18n="s1.t">Port it</b><span data-i18n="s1.d"></span></li>
+      <li><b data-i18n="s2.t">Push it</b><span data-i18n="s2.d"></span></li>
+      <li><b data-i18n="s3.t">Submit it</b><span data-i18n="s3.d"></span></li>
+      <li><b data-i18n="s4.t">It goes live</b><span data-i18n="s4.d"></span></li>
+    </ol>
+  </section>
+
+  <section class="cta-band">
+    <div>
+      <h2><span data-i18n="cta.t1">Got it booting?</span><span><span data-i18n="cta.t2">Put your sources up</span><i class="dot"></i></span></h2>
+      <p data-i18n="cta.p"></p>
+      <a class="btn" href="#/submit" data-i18n="cta.btn">Submit a port</a>
+    </div>
+    <dl class="perks">
+      <div><dt data-i18n="cta.k1">2 min</dt><dd data-i18n="cta.v1">to fill the form</dd></div>
+      <div><dt data-i18n="cta.k2">1 link</dt><dd data-i18n="cta.v2">to your git repository</dd></div>
+      <div><dt data-i18n="cta.k3">0 files</dt><dd data-i18n="cta.v3">to upload</dd></div>
+    </dl>
+  </section>
+
+  <section class="faq" id="sec-faq">
+    <h2 class="paren"><span>(</span><b data-i18n="faq.title">Questions</b><span>)</span></h2>
+    <div class="faq-list">
+      <details><summary data-i18n="faq.q1"></summary><p data-i18n="faq.a1"></p></details>
+      <details><summary data-i18n="faq.q2"></summary><p data-i18n="faq.a2"></p></details>
+      <details><summary data-i18n="faq.q3"></summary><p data-i18n="faq.a3"></p></details>
+      <details><summary data-i18n="faq.q4"></summary><p data-i18n="faq.a4"></p></details>
+      <details><summary data-i18n="faq.q5"></summary><p data-i18n="faq.a5"></p></details>
+      <details><summary data-i18n="faq.q6"></summary><p data-i18n="faq.a6"></p></details>
+      <details><summary data-i18n="faq.q7"></summary><p data-i18n="faq.a7"></p></details>
+      <details><summary data-i18n="faq.q8"></summary><p data-i18n="faq.a8"></p></details>
+      <details><summary data-i18n="faq.q9"></summary><p data-i18n="faq.a9"></p></details>
+    </div>
+  </section>
+
+  <section class="rules" id="sec-team">
+    <h2 class="paren"><span>(</span><b data-i18n="team.title">Team</b><span>)</span></h2>
+    <div class="team-list">
+      <p><b>@oodze</b><span><span class="flag" aria-hidden="true">🇷🇺</span> <span data-i18n="team.dev">Developer</span></span></p>
+      <p><b>@netusd</b><span><span class="flag" aria-hidden="true">🇺🇦</span> <span data-i18n="team.dev">Developer</span></span></p>
+      <p><b>@chainarb</b><span><span class="flag" aria-hidden="true">🇺🇦</span> <span data-i18n="team.dev">Developer</span></span></p>
+      <p><b>@wryzzew</b><span><span class="flag" aria-hidden="true">🇺🇦</span> <span data-i18n="team.dev">Developer</span></span></p>
+      <p><b>@hxfuxyyXD</b><span><span class="flag" aria-hidden="true">🇺🇦</span> <span data-i18n="team.dev">Developer</span></span></p>
+      <p class="sponsor"><b>Rhaenja Hun｜杭润嘉</b><span><span class="flag" aria-hidden="true">🇨🇳</span> <span data-i18n="team.sponsor">Developer / Sponsor</span></span></p>
+    </div>
+  </section>
+
+  <section class="rules" id="sec-rules">
+    <h2 class="paren"><span>(</span><b data-i18n="rules.title">Rules</b><span>)</span></h2>
+    <div class="rules-grid">
+      <p><b data-i18n="r1.b"></b><span data-i18n="r1.p"></span></p>
+      <p><b data-i18n="r2.b"></b><span data-i18n="r2.p"></span></p>
+      <p><b data-i18n="r3.b"></b><span data-i18n="r3.p"></span></p>
+      <p><b data-i18n="r4.b"></b><span data-i18n="r4.p"></span></p>
+    </div>
+  </section>
+
+  <section class="rules" id="sec-privacy">
+    <h2 class="paren"><span>(</span><b data-i18n="pv.title">Privacy</b><span>)</span></h2>
+    <p class="lead" data-i18n="pv.lead"></p>
+    <div class="rules-grid">
+      <p><b data-i18n="pv1.b"></b><span data-i18n="pv1.p"></span></p>
+      <p><b data-i18n="pv2.b"></b><span data-i18n="pv2.p"></span></p>
+      <p><b data-i18n="pv3.b"></b><span data-i18n="pv3.p"></span></p>
+      <p><b data-i18n="pv4.b"></b><span data-i18n="pv4.p"></span></p>
+      <p><b data-i18n="pv5.b"></b><span data-i18n="pv5.p"></span></p>
+      <p><b data-i18n="pv6.b"></b><span data-i18n="pv6.p"></span></p>
+      <p><b data-i18n="pv7.b"></b><span data-i18n="pv7.p"></span></p>
+      <p><b data-i18n="pv9.b"></b><span data-i18n="pv9.p"></span></p>
+      <p><b data-i18n="pv8.b"></b><span data-i18n="pv8.p"></span> <a href="https://t.me/oosexgangdevs" target="_blank" rel="noopener">@oosexgangdevs</a>.</p>
+    </div>
+  </section>
+
+  <section class="rules" id="sec-token">
+    <h2 class="paren"><span>(</span><b data-i18n="tk.title">Token</b><span>)</span></h2>
+    <p class="lead" data-i18n="tk.lead"></p>
+    <div class="source token-box">
+      <p class="cap" data-i18n="tk.addr">Contract address · BNB Chain (BEP-20)</p>
+      <code id="token-addr">0x5be8dca38cff485d3a80809195284c7f74c77777</code>
+      <div class="row">
+        <button type="button" class="btn small" id="token-copy" data-i18n="tk.copy">Copy the address</button>
+        <a class="btn ghost small" href="https://discord.com/invite/qmrprqpyW" target="_blank" rel="noopener">Discord</a>
+        <a class="btn ghost small" href="https://pancakeswap.finance/swap?chain=bsc&amp;outputCurrency=0x5be8dca38cff485d3a80809195284c7f74c77777" target="_blank" rel="noopener">PancakeSwap</a>
+        <a class="btn ghost small" href="https://bscscan.com/token/0x5be8dca38cff485d3a80809195284c7f74c77777" target="_blank" rel="noopener">BscScan</a>
+      </div>
+    </div>
+    <div class="rules-grid">
+      <p><b data-i18n="tk1.b"></b><span data-i18n="tk1.p"></span></p>
+      <p><b data-i18n="tk2.b"></b><span data-i18n="tk2.p"></span></p>
+      <p><b data-i18n="tk3.b"></b><span data-i18n="tk3.p"></span></p>
+      <p><b data-i18n="tk4.b"></b><span data-i18n="tk4.p"></span></p>
+    </div>
+  </section>
+
+  <section class="term">
+    <div class="term-bar"><i></i><i></i><i></i><span>hakios — ports</span></div>
+    <pre id="term-out">$ hakios ports --list
+</pre>
+  </section>
+</div>
+
+<!-- ============================================================ PORT -->
+<div id="view-port" class="view" hidden></div>
+
+<!-- ============================================================ FORKS -->
+<div id="view-forks" class="view" hidden>
+  <a class="back cap" href="#/" data-i18n="back.home">← Home</a>
+  <h2 class="paren"><span>(</span><b data-i18n="forks.title">Forks</b><span>)</span></h2>
+  <p class="lead" id="forks-lead"></p>
+  <div class="filters">
+    <label class="search">
+      <span class="cap" data-i18n="search.label">Search</span>
+      <input id="fq" type="search" data-i18n-ph="forks.search.ph" placeholder="owner or repository" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="chips" id="fk-active" role="group">
+      <button type="button" data-v="" class="on" data-i18n="forks.all">All forks</button>
+      <button type="button" data-v="1" data-i18n="forks.active">Updated after forking</button>
+    </div>
+    <div class="chips" id="fk-sort" role="group">
+      <button type="button" data-v="pushed" class="on" data-i18n="forks.sort.pushed">Recently pushed</button>
+      <button type="button" data-v="stars" data-i18n="forks.sort.stars">Most stars</button>
+      <button type="button" data-v="new" data-i18n="forks.sort.new">Newest</button>
+    </div>
+  </div>
+  <div id="fork-list" class="port-list" aria-live="polite"></div>
+  <p class="cap list-foot"><span id="fork-count"></span> <button type="button" class="btn ghost small" id="fork-more" data-i18n="forks.more" hidden>Show more</button></p>
+</div>
+
+<div id="view-fork" class="view" hidden></div>
+
+<!-- ============================================================ DOCS -->
+<div id="view-docs" class="view" hidden>
+  <a class="back cap" href="#/" data-i18n="back.home">← Home</a>
+  <h2 class="paren"><span>(</span><b data-i18n="docs.title">Docs</b><span>)</span></h2>
+  <p class="lead" data-i18n="docs.lead"></p>
+  <div id="docs-box"></div>
+</div>
+
+<!-- ============================================================ FORUM -->
+<div id="view-forum" class="view" hidden></div>
+
+<!-- ============================================================ IDEAS -->
+<div id="view-feedback" class="view" hidden></div>
+
+<!-- ============================================================ SUBMIT -->
+<div id="view-submit" class="view" hidden>
+  <a class="back cap" href="#/ports" data-i18n="back">← All ports</a>
+  <h2 class="paren"><span>(</span><b data-i18n="sub.title">Submit</b><span>)</span></h2>
+  <p class="lead" data-i18n="sub.lead"></p>
+
+  <div id="submit-sign" hidden></div>
+  <div id="mine" class="mine" hidden></div>
+
+  <form id="submit-form" novalidate>
+    <fieldset>
+      <legend>(a) <span data-i18n="sub.a">The phone</span></legend>
+      <div class="grid2">
+        <label><span data-i18n="l.codename">Codename</span><input name="codename" required maxlength="32" placeholder="renoir" autocapitalize="off" spellcheck="false"><small data-i18n="h.codename"></small></label>
+        <label><span data-i18n="l.brand">Brand</span><input name="brand" required maxlength="40" placeholder="Xiaomi"></label>
+        <label class="span2"><span data-i18n="l.device">Device name</span><input name="device" required maxlength="80" placeholder="Xiaomi Mi 11 Lite 5G"></label>
+        <label class="span2"><span data-i18n="l.build">Build / kernel branch</span><input name="build_name" maxlength="80" data-i18n-ph="ph.build" placeholder="e.g. Darwin 27.2 · experimental drivers"><small data-i18n="h.build"></small></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>(b) <span data-i18n="sub.b">The chip</span></legend>
+      <div class="grid2">
+        <label><span data-i18n="l.soc">SoC name</span><input name="soc" required maxlength="60" placeholder="Snapdragon 780G"></label>
+        <label><span data-i18n="l.soc_model">SoC model</span><input name="soc_model" maxlength="24" placeholder="SM7350" spellcheck="false"><small data-i18n="h.optional"></small></label>
+      </div>
+      <div class="pick">
+        <span class="pick-label" data-i18n="l.soc_vendor">Vendor</span>
+        <label><input type="radio" name="soc_vendor" value="qualcomm" checked><span>Qualcomm</span></label>
+        <label><input type="radio" name="soc_vendor" value="mediatek"><span>MediaTek</span></label>
+        <label><input type="radio" name="soc_vendor" value="other"><span data-i18n="v.other">Other</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>(c) <span data-i18n="sub.c">The state</span></legend>
+      <div class="grid2">
+        <label><span data-i18n="l.darwin">Darwin version</span><input name="darwin" required maxlength="32" placeholder="27.2 (24B119)" spellcheck="false"></label>
+      </div>
+      <div class="pick">
+        <span class="pick-label" data-i18n="l.status">How far it gets</span>
+        <label><input type="radio" name="status" value="home"><span data-i18n="st.home">Home screen</span></label>
+        <label><input type="radio" name="status" value="boots"><span data-i18n="st.boots">Kernel boots</span></label>
+        <label><input type="radio" name="status" value="wip" checked><span data-i18n="st.wip">In progress</span></label>
+      </div>
+      <div id="feature-picks" class="feature-picks"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>(d) <span data-i18n="sub.d">The sources</span></legend>
+      <div class="grid2">
+        <label class="span2"><span data-i18n="l.repo">Repository</span><input name="repo" required maxlength="300" type="url" placeholder="https://github.com/you/hakios-yourphone" spellcheck="false" autocapitalize="off"><small data-i18n="h.repo"></small></label>
+        <label><span data-i18n="l.author">Author</span><input name="author" required maxlength="40" data-i18n-ph="ph.author"></label>
+        <label><span data-i18n="l.contact">Telegram</span><input name="contact" maxlength="64" placeholder="@you" spellcheck="false" autocapitalize="off"><small data-i18n="h.contact"></small></label>
+        <label class="span2"><span data-i18n="l.notes">Notes</span><textarea name="notes" maxlength="1500" rows="5" data-i18n-ph="ph.notes"></textarea></label>
+      </div>
+      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>(e) <span data-i18n="sub.e">Preview</span></legend>
+      <div>
+        <p class="cap preview-h" data-i18n="sub.preview.h"></p>
+        <div class="port-list preview" id="preview"></div>
+      </div>
+    </fieldset>
+
+    <div class="form-end">
+      <button type="submit" class="btn" data-i18n="sub.btn">Send for review</button>
+      <p id="submit-msg" class="msg" role="status"></p>
+      <p class="cap draft-note" data-i18n="sub.draft"></p>
+    </div>
+  </form>
+
+  <div id="submit-done" class="done" hidden>
+    <h3 id="done-title" data-i18n="done.t">Queued.</h3>
+    <p><span id="done-text" data-i18n="done.p"></span> <a href="https://t.me/oosexgangdevs" target="_blank" rel="noopener">@oosexgangdevs</a>.</p>
+    <p class="done-btns"><a class="btn" id="submit-open" href="#/ports" data-i18n="done.open" hidden>Open the port</a> <a class="btn ghost" href="#/ports" data-i18n="done.back">Back to the ports</a> <button type="button" class="btn ghost" id="submit-again" data-i18n="done.again">Submit another</button> <button type="button" class="btn ghost" id="submit-fix" data-i18n="edit.fix" hidden>Fix a mistake</button></p>
+  </div>
+</div>
+
+<!-- ============================================================ ADMIN -->
+<div id="view-admin" class="view" hidden>
+  <a class="back cap" href="#/ports" data-i18n="back">← All ports</a>
+  <h2 class="paren"><span>(</span><b data-i18n="adm.title">Review</b><span>)</span></h2>
+  <form id="admin-form" class="admin-form">
+    <label><span data-i18n="adm.token">Admin token</span><input id="admin-token" type="password" autocomplete="off" spellcheck="false"></label>
+    <button type="submit" class="btn" data-i18n="adm.load">Load the queue</button>
+    <p id="admin-msg" class="msg" role="status"></p>
+  </form>
+  <div id="admin-list" class="admin-list"></div>
+  <div id="admin-forum" class="admin-extra"></div>
+  <div id="admin-team" class="admin-extra"></div>
+  <div id="admin-extra" class="admin-extra"></div>
+</div>
+
+</main>
+
+<!-- ============================================================ SIDE LIST OF PORTS -->
+<div class="side-scrim" id="side-scrim" hidden></div>
+<aside class="side" id="side" role="dialog" aria-modal="true" aria-labelledby="side-title" aria-hidden="true">
+  <div class="side-head">
+    <h2 id="side-title"><span data-i18n="ports.title">Ports</span><small id="side-count"></small></h2>
+    <button type="button" class="side-close" id="side-close" data-i18n-aria="side.close">×</button>
+  </div>
+  <div class="find-box side-find">
+    <span class="prompt" aria-hidden="true">&gt;</span>
+    <input id="side-q" type="search" autocomplete="off" spellcheck="false" autocapitalize="off" data-i18n-ph="side.ph" data-i18n-aria="side.ph">
+  </div>
+  <div class="chips side-sort" id="side-sort" role="group">
+    <button type="button" data-v="updated" class="on" data-i18n="sort.updated">Recently updated</button>
+    <button type="button" data-v="name" data-i18n="sort.name">By name</button>
+  </div>
+  <p class="side-legend cap" aria-hidden="true">
+    <span><i class="st home"></i><span data-i18n="st.home">Home screen</span></span>
+    <span><i class="st boots"></i><span data-i18n="st.boots">Kernel boots</span></span>
+    <span><i class="st wip"></i><span data-i18n="st.wip">In progress</span></span>
+  </p>
+  <div class="side-list" id="side-list"></div>
+  <a class="side-foot cap" href="#/submit" data-i18n="list.cta">Your phone is not here? Add your port →</a>
+</aside>
+
+<!-- ============================================================ QUICK SEARCH (Ctrl+K, /) -->
+<div class="pal" id="pal" hidden>
+  <div class="pal-box" role="dialog" aria-modal="true" data-i18n-aria="pal.title">
+    <div class="pal-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" autocapitalize="off" data-i18n-ph="pal.ph" data-i18n-aria="pal.title">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="pal-list" id="pal-list" role="listbox"></div>
+    <p class="pal-foot cap"><span><kbd>↑</kbd> <kbd>↓</kbd> <span data-i18n="pal.move">choose</span></span><span><kbd>↵</kbd> <span data-i18n="pal.open">open</span></span><span><kbd>/</kbd> <kbd>Ctrl K</kbd> <span data-i18n="pal.call">from any page</span></span></p>
+  </div>
+</div>
+
+<footer class="foot">
+  <div class="footer-word" aria-hidden="true">HACK/iOS</div>
+  <button type="button" class="orb-link orb-link--small foot-orb" data-go="top" data-i18n-aria="top.up"><span class="orb-link__liquid" aria-hidden="true"></span><svg class="orb-link__rings" viewBox="0 0 100 100" aria-hidden="true"><circle class="orb-ring orb-ring--outer" cx="50" cy="50" r="47"/><circle class="orb-ring orb-ring--inner" cx="50" cy="50" r="39"/></svg><svg class="orb-link__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  <span data-i18n="foot.note">HackiOS — experimental. Needs an unlocked bootloader.</span>
+  <span><a href="https://t.me/oosexgangdevs" target="_blank" rel="noopener">Telegram</a> · <a href="https://github.com/oosexgang/hakios-xnu-kernel" target="_blank" rel="noopener">GitHub</a> · <a href="https://discord.com/invite/qmrprqpyW" target="_blank" rel="noopener">Discord</a> · <a href="#/token" data-i18n="nav.token">Token</a> · <a href="#/rules" data-i18n="nav.rules">Rules</a> · <a href="#/privacy" data-i18n="nav.privacy">Privacy</a> · <a href="/feed.xml">RSS</a></span>
+</footer>
+
+<script src="/i18n.js"></script>
+<script src="/forum.js"></script>
+<script src="/app.js"></script>
+<script src="/snow.js"></script>
+<script src="/glass.js"></script>
+<script src="/motion.js"></script>
+<script src="/bar.js"></script>
+<script type="module" src="/scene.js"></script>
+</body>
+</html>

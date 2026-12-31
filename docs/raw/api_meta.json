@@ -1,0 +1,1 @@
+{"ports": 116, "socs": 74, "brands": 19, "updated": 1798627581, "pushed": 1798627415, "pushed_week": 52, "statuses": ["home", "boots", "wip"], "soc_vendors": ["qualcomm", "mediatek", "other"], "features": ["display", "touch", "buttons", "gpu", "wifi", "bluetooth", "audio", "cellular", "charging"], "feature_states": ["yes", "partial", "no", "unknown"]}
