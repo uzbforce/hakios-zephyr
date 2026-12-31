@@ -88,7 +88,7 @@ Also:
 hakios-zephyr/
 ├── README.md, AGENTS.md, CONTRIBUTING.md, LICENSE
 ├── docs/            HARDWARE_INVENTORY, PORTING_STATUS, PLAN, TEST_MATRIX, BOOT_CHAIN, SOURCE_LEDGER, raw/
-├── workbench/       env.sh, extract_stock.py, capture_device.sh, capture_fastboot.sh, backup_partitions.sh
+├── workbench/       env.sh, extract_stock.py, capture_device.sh, capture_fastboot.sh, backup_partitions.sh, usbdebug.sh, usbdebug.py
 ├── ports/hakios-device-zephyr/   submodule: device package repo
 └── .github/         CI (workspace checks) and PR template
 
@@ -134,7 +134,9 @@ task needs it.
 - RAM only: `adb reboot bootloader` → `fastboot boot boot/opencore/out/mivendor/boot.img`.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3`. Test-only args: `otg_debug=1`, `otg_poll_us=N`,
-  `loader_return_after=N return_fast=1`. Reboot from the shell:
+  `loader_return_after=N return_fast=1`. USB device mode test boot: replace `otg=3` with `usb=2`
+  (`usb=1` probe only; `usb=` and `otg=` together start neither); host helper
+  `workbench/usbdebug.sh {net,log,shell,status}`. Reboot from the shell:
   `sysctl kern.hakios.restart_phone=1`.
 - Loader log: last 8 MB of the `rawdump` partition (`LOG_PARTITION "rawdump"`,
   `LOG_PARTITION_OFFSET 0x12400000` in `arch/arm64/boot/src/conventions.h`):
@@ -145,10 +147,12 @@ task needs it.
 
 ## Main open technical problems (see `docs/PORTING_STATUS.md` §7)
 
-- **Next item — USB device mode / ADB-like debugging:** DWC3 device mode under XNU. Reference
-  code is local only at `workbench/ref-alioth-usb/` (third-party, not committed; DWC3 device
-  driver `hakios.dwc3.c`, USB/OTG helpers). Build on the existing `drivers/board/usb_host_zephyr.c`
-  hardware bring-up (I2C/TCPC/boost, DWC3 reset, clocks).
+- **Next items — bring-up drivers:** native display/backlight (three khaje clock offsets
+  missing), touch (FocalTech FT3683G SPI vs Synaptics TCM I2C — confirm live), buttons, thermal/
+  cpufreq, UFS native read, GPU Adreno 610 v2 pre-GMU driver (G6), WCN3950 CNSS radio (G9),
+  audio/camera/sensors/modem later (G11), Darwin user-space images and tools (G10). Real ADB
+  protocol / `adbd` is still open: the current USB device mode is CDC-ECM `ue0` + live UDP
+  console log (5140) + raw TCP console shell (2323).
 - **G2 ARMv8.0 user space:** Darwin 26/27 arm64e uses LSE atomics + `LDAPR`; `a64emu.c` lacks
   both. Prior art on branch `gsi` (`gsi/kernel/gsi_lse.c`, `gsi_atomics.s`, `gsi/stub/a64v80.h`)
   and in `reference/ios-topaz`, `reference/ios-sapphire`. Ramdisk tools run without traps so far.
@@ -160,15 +164,16 @@ task needs it.
 Done and verified on the phone: ARMv8.0 kernel build (G1), loader core layout `cores-per-cluster`
 (G3/G4), A73-only 16K pages with `bootcpu=4` (G5), GICv3 Group 1 + timer INTID 19, cache
 coherency between loader and kernel cores, loader log in `rawdump` + ramoops, auto-return,
-PAN/UAO guards, and USB OTG host keyboard/mouse (`otg=3`, logs/auto5.txt).
+PAN/UAO guards, USB OTG host keyboard/mouse (`otg=3`, logs/auto5.txt), and USB device mode
+(`usb=2` test boot: CDC-ECM `ue0` 192.168.7.2/24, UDP console log to 192.168.7.1:5140, raw TCP
+console shell on 2323; helper `workbench/usbdebug.sh`; not the ADB protocol).
 
 ## Next steps
 
 1. Save the port work (done: repos published; keep AGENTS.md save rule).
-2. Start **DWC3 device mode + ADB-like USB debugging under XNU** from the local alioth reference;
-   keep it off by default behind a boot arg, log clearly, test RAM-only.
-3. Then the remaining bring-up drivers from `docs/PLAN.md` Phase 6, and G2 when a later Darwin
-   binary traps.
+2. Bring-up drivers from `docs/PLAN.md` Phase 6 (display/backlight, touch, buttons,
+   thermal/cpufreq, storage, GPU, radio), and G2 when a later Darwin binary traps. Keep USB
+   device mode off unless `usb=2` is set; `usb=` and `otg=` conflict and start neither.
 
 ## Style of work
 

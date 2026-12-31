@@ -1,6 +1,6 @@
 # Test matrix and phone-run runbook
 
-Last updated: 2026-12-30. Sources: `upstream/hakios-xnu-kernel/Documentation/{porting,boot-args,images}.md`,
+Last updated: 2026-12-31. Sources: `upstream/hakios-xnu-kernel/Documentation/{porting,boot-args,images}.md`,
 `build.config.bench`, `./bench` headers.
 
 ## Rules for every phone run
@@ -80,9 +80,29 @@ BENCH_BOARD=zephyr BENCH_DEFCONFIG=phone_look ./bench run
 | `ufs=2`, `ufs_native=1` | | kernel's own UFS driver (after `phone_ufs_check`) |
 | `rtc=0` | 0 leaves RTC alone (default) | read-only RTC status is printed when enabled |
 | `var_apfs=1` | | RAM data volume (default when no `storage { }`); **keep the default while testing** |
+| `otg=N` | nonzero | USB OTG host mode (keyboard/mouse); normal image uses `otg=3` |
+| `usb=N` | 0/absent off, 1 probe only, 2 start gadget | DWC3 CDC-ECM device mode (`ue0` 192.168.7.2/24). **Never set `usb` together with `otg`**: both nonzero starts neither USB mode |
+| `usblog=0` | default on | turns off the UDP console log on 192.168.7.1:5140 |
+| `usbshell=0` | default on | turns off the raw console shell on 192.168.7.2:2323 |
+| `usb_debug=1` | default off | per-event `usbdev:` log lines for device mode |
 
 Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile, any storage
 `storage { }` section (none exists in the draft package).
+
+## 2a. USB debugging test (device mode, RAM only)
+
+1. Put `usb=2` in the test image's boot args **instead of** `otg=3` (do not keep both). For a
+   self-returning test, add `loader_return_after=90 return_fast=1`.
+2. Boot with `fastboot boot`; connect the phone to the host with a data-capable USB cable.
+3. On the host (Linux `cdc_ether`): allow the firewall on the new USB interface, then run
+   `sudo workbench/usbdebug.sh net` once (sets 192.168.7.1/24) and check ping 3/3 to 192.168.7.2.
+4. `workbench/usbdebug.sh log logs/usbdev-udp.log` captures the live console (UDP 5140);
+   `workbench/usbdebug.sh shell` connects to the raw console shell (TCP 2323). Test commands:
+   `ls /`, `echo TEST`, `ps`.
+5. Expected: `usbdev: started with usb=2`, `usbdev: ue0 192.168.7.2/24 up`, `usbdev: shell listening
+   on 192.168.7.2:2323`; no `usbdev: event` lines unless `usb_debug=1`; ping 3/3; shell commands
+   return console output. With `usb=` and `otg=` both set, expect the conflict message and no USB.
+6. Restore the normal `otg=3` config after the test, and remove the temporary firewall rule.
 
 ## 3. Expected log lines, phase by phase
 
@@ -99,6 +119,7 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 | 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works |
 | 6 `gpu=1` | `adreno: NAME: Adreno 610 … (chip 0x6010001)`, numbered steps to GPU clock measured | A610v2 driver works |
 | 6 `phone_ufs_check` | `ufs: native check:` all match | kernel UFS driver reliable |
+| 6 `usb=2` | `usbdev: ue0 192.168.7.2/24 up`; `usbdev: shell listening on 192.168.7.2:2323`; host ping to 192.168.7.2 works | USB device console channel works (not ADB protocol) |
 
 ## 4. Android comparison commands (for `phone_look` data)
 

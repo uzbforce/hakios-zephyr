@@ -175,6 +175,12 @@ For each: add the feature to `features = <…>`, rebuild, run the matching `./be
 the log, compare with Android, record verified date + result in the package README, commit the
 smallest change.
 
+Done 2026-12-31: **USB device mode + console debugging** (test boot `usb=2`, normal boot keeps
+`otg=3`): DWC3 CDC-ECM `ue0` at 192.168.7.2/24, live kernel console over UDP to
+192.168.7.1:5140, and a raw console shell on TCP 192.168.7.2:2323; host helper
+`workbench/usbdebug.sh`. This is an ADB-like console channel, not the Android ADB protocol;
+real `adbd` transport is still open (G13).
+
 | # | Piece | What it needs here | Notes / risk |
 | --- | --- | --- | --- |
 | 1 | Buttons (`buttons-pmic`, `buttons=1`) | confirm PMIC arbiter version and PON/volume GPIO in live tree; `buttons { }` | read-only support already; likely mostly data |
@@ -212,6 +218,10 @@ smallest change.
   fires, heartbeat climbs, menu timeout picks `HakiOS (RAM disk)`, kernel mounts `md0`, starts
   `MiniIOMobileFramebuffer`, and calls `load_init_program` for `/sbin/launchd`.
 - Debug lines still in tree: `hakios: gic`/`gic2`/`irq`/`hv_wdt_pet`/`set_decrementer`.
+- **2026-12-31, USB device mode**: `usb=2` test image enumerates CDC-ECM (`1209:0001`), `ue0`
+  192.168.7.2/24 is up, host ping 3/3; UDP console log on 5140 and raw TCP console shell on
+  2323 (`ls /`, `echo`, `ps`) verified on the phone; quiet log had 0 per-event lines. Normal
+  boot config restored to `otg=3`.
 
 ## Next 10 actions (in order)
 

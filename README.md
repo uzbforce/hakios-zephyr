@@ -10,7 +10,8 @@ space) port** to the Xiaomi Redmi Note 17 4G (`zephyr` / `p19a`): SoC **SM6225 "
 port booted from RAM via OpenCore/OpenDuet (`fastboot boot`) — **not** the Android GSI.
 
 Started 2026-12-30. Current phase: RAM boot reaches the XNU shell on one Cortex-A73; USB OTG host
-keyboard/mouse works. Next: DWC3 device mode + ADB-like USB debugging under XNU.
+keyboard/mouse works; DWC3 device mode gives a USB Ethernet live log and a raw console shell.
+Next: the remaining bring-up drivers (display/backlight, touch, buttons, thermal/cpufreq, storage).
 
 ## The three repositories
 
@@ -40,13 +41,17 @@ Verified on the phone with RAM-only `fastboot boot`:
   shell.
 - USB OTG host works with `otg=3`: SC6601/NU6601 boost and TCPC come up (VBUS ~5006 mV), an OTG
   keyboard types at the shell, a USB mouse works.
+- USB device mode works with `usb=2` (test boot; replace `otg=3`, never set both): DWC3 CDC-ECM
+  gives `ue0` at 192.168.7.2/24, the kernel console streams as UDP datagrams to 192.168.7.1:5140,
+  and a raw console shell listens on TCP 192.168.7.2:2323. Host helper: `workbench/usbdebug.sh`.
+  This is an ADB-like console debugging channel, not the Android ADB protocol.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3`.
 
-Not done yet: DWC3 device mode + ADB-like USB debugging under XNU (next), native display and
-backlight, touch, buttons, thermal/cpufreq, storage, GPU, radio, audio, camera, sensors, modem,
-and LSE/LDAPR emulation for later Darwin user binaries. See `docs/PORTING_STATUS.md` §7 for the
-gap register.
+Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
+shell), native display and backlight, touch, buttons, thermal/cpufreq, storage, GPU, radio,
+audio, camera, sensors, modem, and LSE/LDAPR emulation for later Darwin user binaries. See
+`docs/PORTING_STATUS.md` §7 for the gap register.
 
 ## What is in this repository
 
@@ -66,7 +71,9 @@ hakios-zephyr/
 │   ├── capture_device.sh     READ-ONLY ADB capture of the live phone (report + FDT + live.dts)
 │   ├── capture_fastboot.sh   read-only `fastboot getvar` capture
 │   ├── backup_partitions.sh  read-only backup of boot-critical partitions
-│   └── extract_stock.py      stock boot/vendor_boot/dtbo extractor
+│   ├── extract_stock.py      stock boot/vendor_boot/dtbo extractor
+│   ├── usbdebug.sh           host side of USB device mode: net, log, shell, status
+│   └── usbdebug.py           UDP log and TCP console helpers used by usbdebug.sh
 ├── ports/hakios-device-zephyr/   git submodule: device package (separate repo)
 └── .github/                  CI and pull request template
 ```
@@ -132,6 +139,24 @@ Full build, packing and RAM-only boot commands are in `docs/PORTING_STATUS.md` �
 `docs/TEST_MATRIX.md`. **Phone safety:** RAM-only `fastboot boot`; never `fastboot flash`,
 `erase`, `-w`, `set_active`, format, or `ufs_write=1`.
 
+## USB device debugging (test boot)
+
+For the test image, replace `otg=3` with `usb=2` in the boot args (`usb=1` only probes the
+controller; `usb=` and `otg=` together start neither mode). The phone enumerates as a CDC-ECM
+USB Ethernet device; with the phone at 192.168.7.2 and the host at 192.168.7.1:
+
+```sh
+sudo workbench/usbdebug.sh net          # wait for the USB interface and set 192.168.7.1/24
+workbench/usbdebug.sh log logs/usb.log  # live console over UDP 5140 (Ctrl-C to stop)
+workbench/usbdebug.sh shell             # raw console shell over TCP 2323
+```
+
+Allow the host firewall on the USB interface first (for example
+`sudo iptables -I ufw-before-input 1 -i <usb-iface> -j ACCEPT`, remove it after the test).
+Options: `usblog=0` disables the UDP log, `usbshell=0` disables the TCP shell, `usb_debug=1`
+adds per-event driver logs. The interface is console-level only; it does not speak the ADB
+protocol. See `docs/TEST_MATRIX.md` for the test steps.
+
 ## How to contribute
 
 1. Pick the repository where the change belongs (table above; details in
@@ -164,5 +189,7 @@ Never commit Apple files, vendor firmware, device-tree dumps, serials, MAC, IMEI
 The workspace documentation, `workbench/` tools and tests written here are MIT (see `LICENSE`).
 The device package is MIT (`ports/hakios-device-zephyr/LICENSE`). The kernel fork keeps the
 upstream HakiOS licences: APSL-2.0 for kernel/loader work derived from XNU/HakiOS, MIT for
-tools/dts/docs, BSD-3 for the libpayload USB stack (see the kernel's `NOTICE.md`).
+tools/dts/docs, BSD-3 for the libpayload USB stack (see the kernel's `NOTICE.md`). The USB
+device driver adapts the CDC-ECM gadget from the `ios-sapphire` HakiOS patch series
+(APSL-2.0 lineage); see `docs/SOURCE_LEDGER.md`.
 `docs/raw/` holds public data saved from the HakiOS website.

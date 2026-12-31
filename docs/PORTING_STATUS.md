@@ -1,9 +1,9 @@
 # Porting status — zephyr
 
-Snapshot: **2026-12-31**. Phone is connected and boots via `fastboot boot` (RAM only).
-Trace25 reaches the OpenCore boot menu, runs `startup.sh`, lists the root and reaches the shell
-prompt on one Cortex-A73 from the RAM disk. Read `PLAN.md` for the phase definitions and
-`HARDWARE_INVENTORY.md` for the phone's facts.
+Snapshot: **2026-12-31**. Phone boots via `fastboot boot` (RAM only). Normal image (`otg=3`)
+reaches the OpenCore boot menu, runs `startup.sh` and reaches the shell on one Cortex-A73. Test
+image (`usb=2`) also gives a CDC-ECM USB link with a live console log and a raw console shell.
+Read `PLAN.md` for the phase definitions and `HARDWARE_INVENTORY.md` for the phone's facts.
 
 ## 1. One-line state
 
@@ -14,15 +14,21 @@ enable the real virtual timer PPI 19 from the device-tree property `virtual-time
 the RAM disk (`md0`), load `/sbin/launchd`, run the OpenCore menu and `startup.sh`, and reach the
 interactive shell. USB OTG host + SC6601 boost now work on the phone: an OTG USB keyboard types
 at the shell, a USB mouse works, and USB debug lines stay off the screen in the normal image
-(`otg=3` only). Next: DWC3 device mode for ADB-like USB debugging under XNU, and the remaining
-bring-up drivers; G2 (LSE/LDAPR user-space emulation) still needs a check against later binaries.
+(`otg=3` only). USB device mode (`usb=2`, test image) also works: DWC3 CDC-ECM `ue0` at
+192.168.7.2/24, live kernel console over UDP to 192.168.7.1:5140, and a raw console shell on TCP
+192.168.7.2:2323. This is an ADB-like console channel, not the Android ADB protocol. Next: the
+remaining bring-up drivers; G2 (LSE/LDAPR user-space emulation) still needs a check against later
+binaries.
 
 ## 1a. Phone runs (RAM only, `fastboot boot`)
 
 Boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1 thermal=0 bootcpu=4 otg=3`.
 Test-only args (not in the normal image): `otg_debug=1` (USB log lines on screen),
 `loader_return_after=N return_fast=1` (return to loader/Android after N seconds and save the
-full kernel log to `rawdump`).
+full kernel log to `rawdump`), and USB device mode: replace `otg=3` with `usb=2` (never both;
+both nonzero starts neither mode). `usb=1` probes the controller read-only, `usblog=0` stops
+the UDP console log, `usbshell=0` stops the TCP console shell, `usb_debug=1` adds per-event
+logs. Host helper: `workbench/usbdebug.sh {net,log,shell,status}`.
 Loader output: `arch/arm64/boot/build.sh` -> `arch/arm64/boot/loader.efi` ->
 `boot/opencore/out/mivendor/EFI/BOOT/BOOTAA64.EFI`; kernel output `$XNU_SRC/BUILD/obj/mach.development.bcm2837`
 -> `boot/opencore/out/mivendor/EFI/OC/Kernel/kernel`; then `tools/opencore.sh validate` and
@@ -153,6 +159,7 @@ Waiting for the live phone (`firmware-extract/live/`):
 
 | Date | What | Command | Result |
 | --- | --- | --- | --- |
+| 2026-12-31 | USB device mode + live console/shell **verified on the phone** (test image, `usb=2`; normal config restored to `otg=3`) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot`; host `workbench/usbdebug.sh` | CDC-ECM enumerated (`1209:0001`), `usbdev: ue0 192.168.7.2/24 up`, host ping 3/3; UDP log captured boot and shell; TCP 2323 returned `ls /`, `echo FINAL_SHELL_OK`, `ps`; quiet build had 0 per-event lines; `usbdev: host` / shell threads active; auto-return config kept for the test |
 | 2026-12-31 | Published the work to GitHub (3 repos) | `gh repo create` / `gh repo fork`; `git push` | `uzbforce/hakios-zephyr` (`main`), `uzbforce/hakios-device-zephyr` (`main`, submodule of workspace), `uzbforce/hxnu-mainline-kernel` (fork, branch `zephyr` default). README/AI disclosure, CONTRIBUTING, AGENTS.md save rule, PR templates and CI added; host checks run locally (see workspace AGENTS.md) |
 | 2026-12-31 | Upstream check (`oosexgang` org) + export of kernel edits to the HakiOS repo | `git fetch` / `git ls-remote`; clone `hxnu-modem-engine`; `kernel/export.sh ../xnu-12377-hakios` | `hxnu-mainline-kernel` `common` rewritten to `hxnu-12377.121.6` (no merge base with `af2c2899`; new layout; no zephyr board; no USB device mode); `hxnu-metal-engine` rewritten (A635 only, CPU fallback); new `hxnu-modem-engine` cloned; userland +1 commit; `xnu-uefi` unchanged. Kernel/USB/GIC/ARMv8.0/loader edits exported into the HakiOS repo (`kernel/overlay`, 7 patches, `arch/arm64/kernel`, 14 new `drivers/board/usb_*`); assembled tree clean at `e6804bf`; nothing committed or pushed yet |
 | 2026-12-31 | USB host / OTG input **verified on the phone** (`logs/auto5.txt`) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` | SC6601 boost + VBUS ~5006 mV; keyboard `1a2c:4fe8` (SEMICO) types at the shell (`help`, commands) and RGB change works; mouse `1bcf:08b8` works (boot protocol, RGB button); fixed loader return stub `PAN`/`UAO` guards for ARMv8.0; auto-return saved the full log; removed periodic `GET_REPORT` diagnostic and test boot args from `config.plist` (normal args now `... bootcpu=4 otg=3`), so USB logs no longer print on screen; clean image rebuilt (kernel 19,483,880 B, `boot.img` 96 MiB) and booted |
@@ -183,6 +190,7 @@ Waiting for the live phone (`firmware-extract/live/`):
 | G10 | Darwin images need owner's Apple IPSW (`ios27`) + unpublished `darwin-renoir` tools | cannot build Darwin user space from public repo alone | investigate reproducible path; GSI has Darwin 27.2 pieces (do not redistribute Apple files) | open (large unknown) |
 | G11 | Audio (WCD937x/Bolero + OCA72xxx/FS1815 amps) vs WCD938x/AW88261 drivers; sensors likely on SLPI; camera SM7325-specific; modem SM7325-tied | later features | one by one in Phase 6 | open (later) |
 | G12 | Live-phone facts missing | everything phone-specific is provisional | `capture_device.sh`, `opencore dump --root` | blocked on phone |
+| G13 | No Android ADB protocol / `adbd`; USB debug is CDC-ECM `ue0` + UDP console log + raw TCP console shell | `adb` cannot use it; debugging needs the host helper | use `workbench/usbdebug.sh`; port an ADB transport later if needed | console channel **works on phone** (`usb=2`); ADB protocol open |
 
 ## 8. Decisions log
 
@@ -203,11 +211,13 @@ Waiting for the live phone (`firmware-extract/live/`):
 
 ## 9. Immediate next step
 
-1. USB keyboard/mouse input at the console shell is verified. Reboot from the shell with
-   `sysctl kern.hakios.restart_phone=1`; use `otg_debug=1` only when USB logs are needed.
-2. Next priority: DWC3 device mode + an ADB-like protocol for USB debugging under XNU
-   (`workbench/ref-alioth-usb/hakios.dwc3.c` is the reference). Then the remaining bring-up
-   drivers: display/backlight, touch, buttons, storage and radio.
+1. USB keyboard/mouse input (`otg=3`) and USB device debugging (`usb=2`: CDC-ECM `ue0`, UDP
+   console log on 5140, raw TCP console shell on 2323) are verified. The normal boot config keeps
+   `otg=3`; use `usb=2` in a test image and `workbench/usbdebug.sh` on the host. Reboot from the
+   shell with `sysctl kern.hakios.restart_phone=1`; use `otg_debug=1` only when USB host logs are
+   needed.
+2. Next priority: the remaining bring-up drivers: display/backlight, touch, buttons, thermal/
+   cpufreq, storage and radio. A real ADB protocol transport is optional later (G13).
 3. Check later Darwin user binaries for LSE/LDAPR traps (G2) and the remaining gaps in §7.
 
 ## 10. Upstream watch (2026-12-31)

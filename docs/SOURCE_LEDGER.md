@@ -11,7 +11,7 @@ This ledger exists so a later session can see exactly what was used and at which
 
 | Local path | Remote | Branch | HEAD | Date | Size | Role |
 | --- | --- | --- | --- | --- | --- | --- |
-| `upstream/hakios-xnu-kernel` | fork: https://github.com/uzbforce/hxnu-mainline-kernel.git (upstream: https://github.com/oosexgang/hxnu-mainline-kernel.git) | local `zephyr` from `common` `af2c2899`; published as fork branch `zephyr` | `af2c28996adea7dabcc63fe323a8170e1e8b9dd3` + port work commits (2026-12-31) | 2026-12-19 | 250M | **Main kernel tree.** XNU 12377.121.6 overlay/patches, loader (`arch/arm64/boot`), OpenCore/OpenDuet (`boot/opencore`), tools, docs, boot configs. Port work on `zephyr`: loader core layout (`cores-per-cluster`), `rawdump`/ramoops logs, cache clean/invalidate, pan/UAO guards, ARMv8.0 gating, GICv3 Group 1 + timer INTID 19, restart sysctl, USB OTG host + libpayload xHCI/USB stack (`drivers/board/usb_*`). |
+| `upstream/hakios-xnu-kernel` | fork: https://github.com/uzbforce/hxnu-mainline-kernel.git (upstream: https://github.com/oosexgang/hxnu-mainline-kernel.git) | local `zephyr` from `common` `af2c2899`; published as fork branch `zephyr` | `af2c28996adea7dabcc63fe323a8170e1e8b9dd3` + port work commits (2026-12-31) | 2026-12-19 | 250M | **Main kernel tree.** XNU 12377.121.6 overlay/patches, loader (`arch/arm64/boot`), OpenCore/OpenDuet (`boot/opencore`), tools, docs, boot configs. Port work on `zephyr`: loader core layout (`cores-per-cluster`), `rawdump`/ramoops logs, cache clean/invalidate, pan/UAO guards, ARMv8.0 gating, GICv3 Group 1 + timer INTID 19, restart sysctl, USB OTG host + libpayload xHCI/USB stack, USB device mode CDC-ECM + live console/shell bridge (`drivers/board/usb_device_zephyr.c`, `workbench/usbdebug.sh|py` in the workspace). |
 | `upstream/xnu-uefi` | https://github.com/oosexgang/xnu-uefi.git | `main` | `7fc7967` | 2026-12-20 | 6.9M | Newer OpenCore/TWRP kit (`Darwin-OpenCore-TWRP.zip` route; generates UEFI on the phone). Docs: `boot/opencore/Docs/{Adapting,AddingYourPhone,TWRP}.md`. Reference for OpenDuet behaviour and dump fields. |
 | `upstream/xnu-hackios-userland` | https://github.com/oosexgang/xnu-hackios-userland.git | `main` | `9354a60` | 2026-12-29 | 8.1M | User-space side (older split repo; `common` now carries `userland/` itself). Reference only. |
 | `upstream/hakios-metal` | https://github.com/oosexgang/hakios-metal.git | `main` | `d36f329` | 2026-11-05 | 11M | Metal device/plugin reference. |
@@ -32,11 +32,21 @@ cloned for reference. Workspace local `zephyr` work stays on the old base; see `
 | --- | --- | --- | --- | --- | --- | --- |
 | `reference/ios-topaz` | https://github.com/MakrSas/ios-topaz.git | `topaz` | `e477291` | 2026-10-22 | 5.2M | **Closest technical reference**: Redmi Note 12? (SM6225 khaje, Adreno 610). `tools/mkadt.py` has GICD 0xf200000, GICR 0xf300000, UFS 0x4804000, timebase 19.2 MHz, VTIMER INTID 19, FB 0x5c000000, **gold-only 16K**, GOP shim, ARMv8.0 patches. |
 | `reference/ios-spes` | https://github.com/AdyaGMD/ios-spes.git | `spes` | `bdc2682` | 2026-10-28 | 7.0M | Another SM6225 port (Redmi Note 11 4G). |
-| `reference/ios-sapphire` | https://github.com/Angelpro09xd/ios-sapphire.git | `sapphire` | `c912df6` | 2026-11-30 | 29M | SM6225 (Redmi Note 13?) modern iOS port claims. |
+| `reference/ios-sapphire` | https://github.com/Angelpro09xd/ios-sapphire.git | `sapphire` | `c912df6` | 2026-11-30 | 29M | SM6225 (Redmi Note 13?) modern iOS port claims. Its `sweet_usb.c` patches (HakiOS lineage) are the basis of `drivers/board/usb_device_zephyr.c`. |
 | `reference/hakios-device-sapphiren` | https://github.com/DEV-AdriBOT/hakios-device-sapphiren.git | `main` | `71fea18` | 2026-11-17 | 360K | Sapphiren device package + `PROGRESS.md` (what worked/failed on SM6225 in HakiOS). |
 
 Other ports seen on the HakiOS website (not cloned): `sapphire` (Angelpro09xd, old HakiOS, claims
 all working), `citrus` (SM6115), `malmo` (SM6375, newer). Website data is saved under `docs/raw/`.
+
+### USB device driver attribution
+
+`drivers/board/usb_device_zephyr.c` adapts the SM6225 DWC3 CDC-ECM gadget from
+`reference/ios-sapphire`'s `sweet_usb.c` patch series (patches 0072-0076, 0142, 0159, 0162, 0224,
+0284, 0289-0291; `bsd/dev/sweet_usb.c`), which is HakiOS-derived work (APSL-2.0 lineage). Clock
+and DWC3 register offsets for zephyr follow the kernel's own `drivers/board/usb_host_zephyr.c`.
+The local alioth reference under `workbench/ref-alioth-usb/` was used for background only (not
+committed, not copied). The host helper `workbench/usbdebug.sh` and `workbench/usbdebug.py` are
+original to this workspace (MIT), with no third-party code.
 
 ## 3. Local project sources (user's own)
 
@@ -84,4 +94,4 @@ all working), `citrus` (SM6115), `malmo` (SM6375, newer). Website data is saved 
 ## 7. Licences (as stated by HakiOS NOTICE.md)
 
 - HakiOS kernel overlay/patches: APSL-2.0 (Apple XNU derived); `userland/`, `arch/arm64/boot/`, `kernel/deps/`: APSL-2.0; `tools/`, `workbench/`, `arch/arm64/boot/dts/`, docs: MIT; `components/metal`: mixed. Check `upstream/hakios-xnu-kernel/NOTICE.md` before redistributing anything.
-- Reference ports (`ios-topaz`, `ios-spes`, `ios-sapphire`, `hakios-device-sapphiren`, `hakios-sapphire-a610`): each has its own licence; read before copying code.
+- Reference ports (`ios-topaz`, `ios-spes`, `ios-sapphire`, `hakios-device-sapphiren`, `hakios-sapphire-a610`): each has its own licence; read before copying code. The USB gadget adaptation from `ios-sapphire` stays under HakiOS/APSL-2.0; the host helper scripts are MIT.
