@@ -121,7 +121,7 @@ Work items (can be done partly without the phone, using QEMU `-cpu cortex-a72`):
 
 1. **G3/G4 — loader core layout for khaje.** ✅ **Implemented 2026-12-30, published, and
    confirmed on the phone 2026-12-31** (`bootcpu=4` runs the kernel on MPIDR `0x100`; `cpus=4`
-   SMP still to test): optional `cores-per-cluster = <4>` in
+   runs all four A73s after loader `dad39370`): optional `cores-per-cluster = <4>` in
    `platform { }`; MPIDR for core `c` is `((c / cpc) << 8) | (c % cpc)`; `small-cores` bits use the
    core index (`0x0f` for the A53s); `bootcpu=N`, `cpumask` and `cpus=` keep working on core numbers
    0..7. Changes: `arch/arm64/boot/src/run.c` (`core_mpidr()`, `core_number()`), `platform.h`,
@@ -130,7 +130,9 @@ Work items (can be done partly without the phone, using QEMU `-cpu cortex-a72`):
    (`test_cores_numbered_in_clusters`), and `ports/hakios-device-zephyr/soc.dtsi`. Tests: boards_test
    100 OK, loader_boot_test 9 ok, porting_test 48 ok, `make loader` OK; with a temporary `loader { }`
    the generated table has `.cores_per_cluster = 4, .small_cores = 0xf`. On the phone 2026-12-31,
-   `bootcpu=4` → MPIDR `0x100` is confirmed with `cpus=1`; confirm core 5..7 with `cpus=4`.
+   `bootcpu=4` → MPIDR `0x100` is confirmed; `cpus=4` starts `0x100`–`0x103` after the loader's
+   same-cluster ordering fix (`dad39370`). The first `cpus=4` run with the old order picked A53
+   `0x3` (`logs/live-probe-3-smp.txt`).
    (Zero-change fallback if something is wrong on the phone: `cores=<2>`, `core-shift=<8>`,
    `bootcpu=<1>`, `cpus=1` for a single A73 core.)
 2. **G1 — ARMv8.0 kernel build.** Build with `XNU_CPU_FLAGS="-march=armv8-a -mtune=cortex-a73"`
@@ -203,7 +205,7 @@ protocol; real `adbd` transport is still open (G13).
 | 3 | Brightness (`backlight=1/2`) | live clock offsets: `gcc_disp_ahb_clk` 0x1700c, `disp_cc_mdss_ahb_clk` 0x104c; no MDSS GDSC → `dispcc-mdss-gdscr = 0`; `backlight { type = "dcs" }` | **done 2026-12-31**: `backlight=1` DSI 0x5e94000 v2.4; `backlight=2` sent + restored 265; visible change not checked |
 | 4 | Tearing-free frames (`display-scan`, `fb_scan=1`) | `display { intf1 }` already drafted | optional; timer-drawn frames work without it; **do not enable** until `adreno.c` handles `dispcc-mdss-gdscr = 0` |
 | 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 50 MHz, input `fts_ts`); adapt `touch-ft3658u`/`board/fts.c` with live reset 60, IRQ 102, IOVDD 111, AVDD 35, coords and SE clocks/votes/pins/supplies | controller known; driver adaptation open |
-| 6 | SMP (all 4 A73) | G3 loader patch; `cpus=4`, `bootcpu=4`; confirm PSCI starts 0x100-0x103 | A53s stay parked (16K) |
+| 6 | SMP (all 4 A73) | G3 loader patch; `cpus=4`, `bootcpu=4`; confirm PSCI starts 0x100-0x103 | **done 2026-12-31**: all four A73s start (`dad39370`); A53s stay parked (16K); normal image keeps `cpus=1` |
 | 7 | GPU Adreno 610v2 (`gpu` feature, `gpu=1`, then `metal=1`) | **new driver path** for pre-GMU A6xx (no `gmu`/`cx_misc`/`rscc`; kgsl-smmu 0x59a0000, gpucc, `cx_dbgc` 0x5961000); zap shader from stock firmware; frequencies 1260…320 MHz; study `upstream/hakios-sapphire-a610` and `upstream/hakios-metal` | biggest driver task after radio; software rendering works without it |
 | 8 | UFS native (`ufs=2`, `phone_ufs_check`, then `ufs_native=1`, `phone_perf`) | loader already reads UFS; kernel's own UFS driver against `0x04804000` | only after `phone_ufs_check` says all bytes match |
 | 9 | Wi-Fi + BT WCN3950 (`wifi=1`, `bt=-1/1/2`) | new driver/port for CNSS-style WCN3950 (not WCN6750 ath11k); firmware files from the phone (`bdwlan*`, `wlanmdsp`? read live), `icnss@C800000`, `wlan_msa_region@51900000`; nearest reference topaz/sapphire integrated WCN3988 | large; needs firmware reverse-engineering/porting |
@@ -233,6 +235,12 @@ protocol; real `adbd` transport is still open (G13).
   fires, heartbeat climbs, menu timeout picks `HakiOS (RAM disk)`, kernel mounts `md0`, starts
   `MiniIOMobileFramebuffer`, and calls `load_init_program` for `/sbin/launchd`.
 - Debug lines still in tree: `hakios: gic`/`gic2`/`irq`/`hv_wdt_pet`/`set_decrementer`.
+- **2026-12-31, SMP**: first `cpus=4` boot (`logs/live-probe-3-smp.txt`) showed the old loader's
+  core list ordering picked A53 `0x3` before the fourth A73 (`CPU_ON` started 0x101, 0x3, 0x102).
+  Loader change `dad39370` lists the boot core's cluster first (`100 101 102 103 3 2 1`); second
+  boot (`logs/live-probe-4-smp2.txt`) started 0x100–0x103, `GenericARMPE: all 4 processors are
+  running (RRRR)`, auto-return saved the log. Host: `make loader`, `boards_test` 101 OK,
+  `loader_boot_test` ok. Normal `cpus=1` args restored and `boot.img` repacked.
 - **2026-12-31, live capture**: `capture_device.sh` + `capture_fastboot.sh` read the running
   Android 17 build (`CP2A.260605.016`): panel `qcom,mdss_dsi_p19a_38_0e_0a_mp_video_dphy`,
   FocalTech FT3683G SPI touch (`fts_ts`), 4 GB RAM, Adreno 610 v2 1260…320 MHz, framebuffer
@@ -254,11 +262,10 @@ protocol; real `adbd` transport is still open (G13).
    template; fill touch clock/vote/pin/supply values from the live DT; test `touchscreen=-1`
    then `touchscreen=1`; enable `touch { }` only after the data is complete.
 2. (Phone) `thermal=1` TSENS check against Android; then `thermal=2`.
-3. (Phone) SMP `cpus=4` with `bootcpu=4`; confirm cores 5..7 start.
-4. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
-5. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
+3. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
+4. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
    handles `dispcc-mdss-gdscr = 0`.
-6. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
-7. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
-8. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on `otg=3` and no
-   test args.
+5. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
+6. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
+7. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on `otg=3` and no
+   test args (cpus=1). SMP `cpus=4` is verified in a test boot.

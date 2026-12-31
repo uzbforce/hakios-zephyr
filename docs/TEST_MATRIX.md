@@ -168,6 +168,18 @@ Notes / next action:
 | Result | pass: `live.dts` 17,598 lines; 36 package values same, 0 differ | pass: board `cpufreq-epss buttons-pmic`; cpufreq group 0 row 4 -> 6 at 1900 MHz (loop 34 -> 49); PMIC arbiter `0x50010000`, PM6125 channels 141/151, key events; DSI 0x5e94000 v2.4 ctrl 0x1f7 (on, video, command) | pass: DCS 5..4095, 2 bytes MSB first, video; no `NOT SENT`; run end restored 265 |
 | Notes / next | live values synced to package; open items in inventory §16 | normal args restored after tests; `display-scan` still off | normal args restored; `boot.img` repacked with `otg=3` only |
 
+### SMP test boots (`cpus=4`)
+
+| Item | live3: old core order | live4: same-cluster order |
+| --- | --- | --- |
+| Date/time | 2026-12-31, ~19:52 local | 2026-12-31, ~20:00 local |
+| Kernel / loader | kernel `7d6266cb`; old loader (numeric-distance core order) | kernel `7d6266cb`; `dad39370` loader (built before the commit) |
+| Package | `a7cc28d` | `a7cc28d` |
+| Boot args | `-v cpus=4 console_screen=1 console_scale=2 launchd_unsecure_cache=1 thermal=0 bootcpu=4 otg=3 loader_return_after=35 return_fast=1` | same |
+| Log file | `logs/live-probe-3-smp.txt` | `logs/live-probe-4-smp2.txt` |
+| Result | bug found: loader listed core 3 (A53) before the fourth A73; `CPU_ON` started MPIDR 0x101, 0x3, 0x102; `GenericARMPE: all 4 processors are running (RRRR)` | pass: loader list `100 101 102 103 3 2 1`; `CPU_ON` started MPIDR 0x100, 0x101, 0x102, 0x103; all 4 processors running (RRRR); auto-return saved the log |
+| Notes / next | fixed in loader `arch/arm64/boot/src/run.c` (same-cluster cores first) | normal `cpus=1` args restored; `make loader`, `boards_test` (101), `loader_boot_test` pass; normal `boot.img` repacked |
+
 ## 6. Stop conditions
 
 - OpenDuet red screen: photograph, reboot, do not repeat until the cause is fixed on host/QEMU.

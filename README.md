@@ -55,13 +55,16 @@ Verified on the phone with RAM-only `fastboot boot`:
   skips that check when it is 0.
 - `buttons-pmic` and `cpufreq-epss` work with `buttons=1 cpufreq=1`: PMIC arbiter `0x50010000`
   reads the PM6125 power/volume keys; cpufreq group 0 moved row 4 -> 6 at 1900 MHz (loop 34 -> 49).
+- SMP works with `cpus=4` (test boot; loader `dad39370` and kernel `7d6266cb`): all four Cortex-A73
+  cores (`MPIDR 0x100..0x103`) run. The first test picked an A53 core, which led to the loader's
+  same-cluster ordering fix; the normal image still uses `cpus=1`.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3` (test args are removed after each test).
 
 Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
-shell), touch driver, thermal limits, holding all 4 A73 cores, storage, GPU, radio, audio,
-camera, sensors, modem, and LSE/LDAPR emulation for later Darwin user binaries. See
-`docs/PORTING_STATUS.md` §7 for the gap register.
+shell), touch driver, thermal limits, storage, GPU, radio, audio, camera, sensors, modem, and
+LSE/LDAPR emulation for later Darwin user binaries. See `docs/PORTING_STATUS.md` §7 for the gap
+register.
 
 ## What is in this repository
 

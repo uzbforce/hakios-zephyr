@@ -43,7 +43,7 @@ Every line has an evidence tag:
 | Enable method | `psci`, `arm,psci-1.0`, `method = "smc"` | [DTB] |
 | MIDR / features | `/proc/cpuinfo`: Implementer `0x51` part `0x801` on cpu 0–3 (small cluster); Implementer `0x41` part `0xd09` variant `0x1` (Cortex-A73 r1p1) on cpu 4–7. `Features` line has no `atomics` (no LSE/LDAPR). | [LIVE] |
 | ISA level | **ARMv8.0-A only.** No LSE atomics (`LDADD/CAS/SWP`), no `LDAPR` (v8.3), no PAN (v8.1), no UAO (v8.2), no FP16 arithmetic (v8.2). A73/A53 do not implement LSE. Live `Features` confirms no `atomics`. | arch fact + [LIVE] |
-| 16K pages | Cortex-A73 supports the 16 KB translation granule; **Cortex-A53 does not** (it has 4K and 64K). XNU arm64 is 16K-only → the kernel must run on the four A73 cores (MPIDR `0x100-0x103`), A53s parked. `ios-topaz` does the same ("gold-only 16K"). | [DOC]+arch fact, boot-verified |
+| 16K pages | Cortex-A73 supports the 16 KB translation granule; **Cortex-A53 does not** (it has 4K and 64K). XNU arm64 is 16K-only → the kernel must run on the four A73 cores (MPIDR `0x100-0x103`), A53s parked. `ios-topaz` does the same ("gold-only 16K"). On 2026-12-31, `cpus=4` started all four A73s (kernel `7d6266cb`, loader `dad39370`). | [DOC]+arch fact, boot-verified |
 | Cache / µarch notes | A73: 64K L1I? (2×32K? per core L2 256K shared? check TRM if needed); not needed for port data | — |
 
 Implication: HakiOS `common` builds with

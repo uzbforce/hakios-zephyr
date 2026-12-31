@@ -134,7 +134,8 @@ task needs it.
 - RAM only: `adb reboot bootloader` → `fastboot boot boot/opencore/out/mivendor/boot.img`.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3`. Test-only args: `otg_debug=1`, `otg_poll_us=N`,
-  `loader_return_after=N return_fast=1`, `backlight=1/2`, `buttons=1`, `cpufreq=1`. USB device mode test boot: replace `otg=3` with `usb=2`
+  `loader_return_after=N return_fast=1`, `backlight=1/2`, `buttons=1`, `cpufreq=1`, `cpus=4`
+  (tested: four A73s). USB device mode test boot: replace `otg=3` with `usb=2`
   (`usb=1` probe only; `usb=` and `otg=` together start neither); host helper
   `workbench/usbdebug.sh {net,log,shell,status}`. Reboot from the shell:
   `sysctl kern.hakios.restart_phone=1`.
@@ -149,9 +150,9 @@ task needs it.
 
 - **Next items — bring-up drivers:** FocalTech FT3683G SPI touch driver (controller identified
   live; input `fts_ts`; adapt `touch-ft3658u` and fill clock/vote/pin/supply data), `thermal=1/2`
-  TSENS check, SMP `cpus=4`, UFS native read (`phone_ufs_check` first), GPU Adreno 610 v2 pre-GMU
-  driver (G6), WCN3950 CNSS radio (G9), audio/camera/sensors/modem later (G11), Darwin user-space
-  images and tools (G10). Do not enable `display-scan` until `adreno.c` handles
+  TSENS check, UFS native read (`phone_ufs_check` first), GPU Adreno 610 v2 pre-GMU driver (G6),
+  WCN3950 CNSS radio (G9), audio/camera/sensors/modem later (G11), Darwin user-space images and
+  tools (G10). Do not enable `display-scan` until `adreno.c` handles
   `dispcc-mdss-gdscr = 0`. Real ADB protocol / `adbd` is still open: the current USB device mode
   is CDC-ECM `ue0` + live UDP console log (5140) + raw TCP console shell (2323).
 - **G2 ARMv8.0 user space:** Darwin 26/27 arm64e uses LSE atomics + `LDAPR`; `a64emu.c` lacks
@@ -164,7 +165,9 @@ Done and verified on the phone: live capture (2026-12-31) and live-derived packa
 `7d6266cb` skips the GDSC check when offset is 0; visible change not checked); `buttons-pmic`
 (`buttons=1`: PMIC arbiter 0x50010000, PM6125 keys); `cpufreq-epss` (`cpufreq=1`: group 0
 row 4 -> 6 at 1900 MHz, loop 34 -> 49); ARMv8.0 kernel build (G1); loader core layout
-`cores-per-cluster` (G3/G4); A73-only 16K pages with `bootcpu=4` (G5); GICv3 Group 1 + timer
+`cores-per-cluster` (G3/G4) and same-cluster SMP order (kernel `dad39370`: `cpus=4` starts
+MPIDR `0x100-0x103`, all four A73s; the first test on `7d6266cb` picked A53 `0x3`); A73-only
+16K pages with `bootcpu=4` (G5); GICv3 Group 1 + timer
 INTID 19; cache coherency between loader and kernel cores; loader log in `rawdump` + ramoops;
 auto-return; PAN/UAO guards; USB OTG host keyboard/mouse (`otg=3`, logs/auto5.txt); and USB
 device mode (`usb=2` test boot: CDC-ECM `ue0` 192.168.7.2/24, UDP console log to
@@ -176,9 +179,10 @@ protocol).
 1. Touch driver: adapt `touch-ft3658u`/`board/fts.c` for FocalTech FT3683G on SPI SE2 using the
    live DT (reset GPIO 60, IRQ 102, IOVDD 111, AVDD 35, SE clock/votes/pins/supplies); test
    `touchscreen=-1` then `touchscreen=1`.
-2. Then `thermal=1` (TSENS compare with Android), SMP `cpus=4` (bootcpu=4), UFS native
-   (`phone_ufs_check`), GPU A610v2, WCN3950, and G2 when a later Darwin binary traps. Keep USB
-   device mode off unless `usb=2` is set; `usb=` and `otg=` conflict and start neither.
+2. Then `thermal=1` (TSENS compare with Android), UFS native (`phone_ufs_check`), GPU A610v2,
+   WCN3950, and G2 when a later Darwin binary traps. Keep USB device mode off unless `usb=2` is
+   set; `usb=` and `otg=` conflict and start neither. Normal image keeps `cpus=1` for now;
+   `cpus=4` is verified in a test boot.
 3. Save every successful update: commit/push per the rules above; keep normal boot args at
    `otg=3` (no test args) after each test.
 
