@@ -11,7 +11,8 @@ port booted from RAM via OpenCore/OpenDuet (`fastboot boot`) — **not** the And
 
 Started 2026-12-30. Current phase: RAM boot reaches the XNU shell on one Cortex-A73; USB OTG host
 keyboard/mouse works; DWC3 device mode gives a USB Ethernet live log and a raw console shell.
-Next: the remaining bring-up drivers (display/backlight, touch, buttons, thermal/cpufreq, storage).
+Live capture (2026-12-31) fixed the phone data, and test boots verified DCS backlight, PM6125
+buttons and EPSS cpufreq. Next: the FT3683G SPI touch driver, thermal, SMP and UFS.
 
 ## The three repositories
 
@@ -45,12 +46,21 @@ Verified on the phone with RAM-only `fastboot boot`:
   gives `ue0` at 192.168.7.2/24, the kernel console streams as UDP datagrams to 192.168.7.1:5140,
   and a raw console shell listens on TCP 192.168.7.2:2323. Host helper: `workbench/usbdebug.sh`.
   This is an ADB-like console debugging channel, not the Android ADB protocol.
+- Live device package (2026-12-31 capture): active panel `qcom,mdss_dsi_p19a_38_0e_0a_mp_video_dphy`
+  (1080x2396@120), FocalTech FT3683G touch on SPI SE2 (`fts_ts`), Adreno 610 v2 (1260…320 MHz),
+  4 GB RAM, 1080x2396 framebuffer at 0x5c000000.
+- DCS backlight works with `backlight=1` (DSI 0x5e94000 version 2.4, on, video) and `backlight=2`
+  (sent brightness 5..4095, restored 265 at run end; the visible brightness change was not
+  checked). SM6225 has no MDSS GDSC, so the package sets `dispcc-mdss-gdscr = 0` and the kernel
+  skips that check when it is 0.
+- `buttons-pmic` and `cpufreq-epss` work with `buttons=1 cpufreq=1`: PMIC arbiter `0x50010000`
+  reads the PM6125 power/volume keys; cpufreq group 0 moved row 4 -> 6 at 1900 MHz (loop 34 -> 49).
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
-  thermal=0 bootcpu=4 otg=3`.
+  thermal=0 bootcpu=4 otg=3` (test args are removed after each test).
 
 Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
-shell), native display and backlight, touch, buttons, thermal/cpufreq, storage, GPU, radio,
-audio, camera, sensors, modem, and LSE/LDAPR emulation for later Darwin user binaries. See
+shell), touch driver, thermal limits, holding all 4 A73 cores, storage, GPU, radio, audio,
+camera, sensors, modem, and LSE/LDAPR emulation for later Darwin user binaries. See
 `docs/PORTING_STATUS.md` §7 for the gap register.
 
 ## What is in this repository
@@ -178,8 +188,11 @@ Never commit Apple files, vendor firmware, device-tree dumps, serials, MAC, IMEI
   PSCI 1.0 SMC, **ARMv8.0-A only** (no LSE/PAN/UAO/FP16; A53 has no 16K pages → kernel runs on A73s).
 - **GPU:** `qcom,kgsl-3d0@5900000`, chip ID `0x6010001`, `"Adreno610v2"`, pre-GMU layout
   (kgsl-smmu `0x59a0000`, no GMU node) — the current `gpu-a660` driver does not fit.
-- **Display:** DSI0 `0x5e94000`, intf1 `0x5e6b800`, DISPCC `0x5f00000`; p19a panels 1080×2396 or
-  1080×2392 @120 Hz, video mode, DCS brightness 5..4095; active panel from the live cmdline.
+- **Display:** DSI0 `0x5e94000`, intf1 `0x5e6b800`, DISPCC `0x5f00000`; live panel
+  `p19a_38_0e_0a_mp_video_dphy`, 1080×2396 @120/90/60, video mode, DCS brightness 5..4095
+  (init 265, inverted DBV); no MDSS GDSC on SM6225.
+- **Touch:** FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 50 MHz, node `touch@0`), input `fts_ts`;
+  Synaptics I2C node disabled. Reset GPIO 60, IRQ 102, IOVDD 111, AVDD 35.
 - **Radio:** WCN3950 CNSS-style (`icnss@C800000`, `wlan_msa_region@51900000`, `bt_wcn3990`).
 - **Boot:** header v4, 4096 page, separate vendor_boot (v4, DTB set + overlays) and dtbo;
   OpenCore/OpenDuet works from RAM with `fastboot boot`.

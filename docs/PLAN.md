@@ -33,7 +33,15 @@ Baseline evidence (see `PORTING_STATUS.md` for exact results):
   `components/metal`, stale `Documentation/boot-args.md`), unrelated to zephyr. `boards-check` and
   `kconfig-check` pass; host tests are long (left running, see status file).
 
-## Phase 1 — Live phone capture and true data (needs the phone; ~1 h)
+## Phase 1 — Live phone capture and true data (LIVE CAPTURE DONE 2026-12-31)
+
+Done 2026-12-31: `workbench/capture_device.sh` + `capture_fastboot.sh` produced
+`firmware-extract/live/{live.dts,device-report.txt,fdt.dtb}` (`live.dts` 17,598 lines) and the
+fastboot vars. The device package was updated from the live tree (`a7cc28d`), installed with
+`tools/device.py add`, and compared: 36 values same, 0 differ. Still open: OpenCore `dump --root`
+and a custom manifest were not needed for the current RAM boot (the existing `mivendor` EFI is
+used); sensor bus, fingerprint variant, charger/gauge identity, PMIC list and RTC source remain
+open (inventory §16).
 
 Steps:
 
@@ -111,8 +119,9 @@ Failure map:
 
 Work items (can be done partly without the phone, using QEMU `-cpu cortex-a72`):
 
-1. **G3/G4 — loader core layout for khaje.** ✅ **Implemented 2026-12-30 on branch `zephyr`**
-   (uncommitted, host-tested, not yet on a phone): optional `cores-per-cluster = <4>` in
+1. **G3/G4 — loader core layout for khaje.** ✅ **Implemented 2026-12-30, published, and
+   confirmed on the phone 2026-12-31** (`bootcpu=4` runs the kernel on MPIDR `0x100`; `cpus=4`
+   SMP still to test): optional `cores-per-cluster = <4>` in
    `platform { }`; MPIDR for core `c` is `((c / cpc) << 8) | (c % cpc)`; `small-cores` bits use the
    core index (`0x0f` for the A53s); `bootcpu=N`, `cpumask` and `cpus=` keep working on core numbers
    0..7. Changes: `arch/arm64/boot/src/run.c` (`core_mpidr()`, `core_number()`), `platform.h`,
@@ -120,8 +129,8 @@ Work items (can be done partly without the phone, using QEMU `-cpu cortex-a72`):
    clustered layout; `small-cores` by index), `_template/soc.dtsi`, `workbench/boards_test.py`
    (`test_cores_numbered_in_clusters`), and `ports/hakios-device-zephyr/soc.dtsi`. Tests: boards_test
    100 OK, loader_boot_test 9 ok, porting_test 48 ok, `make loader` OK; with a temporary `loader { }`
-   the generated table has `.cores_per_cluster = 4, .small_cores = 0xf`. On the phone, verify
-   `bootcpu=4` → MPIDR `0x100` and that core 5..7 are listed after core 4.
+   the generated table has `.cores_per_cluster = 4, .small_cores = 0xf`. On the phone 2026-12-31,
+   `bootcpu=4` → MPIDR `0x100` is confirmed with `cpus=1`; confirm core 5..7 with `cpus=4`.
    (Zero-change fallback if something is wrong on the phone: `cores=<2>`, `core-shift=<8>`,
    `bootcpu=<1>`, `cpus=1` for a single A73 core.)
 2. **G1 — ARMv8.0 kernel build.** Build with `XNU_CPU_FLAGS="-march=armv8-a -mtune=cortex-a73"`
@@ -140,9 +149,10 @@ Work items (can be done partly without the phone, using QEMU `-cpu cortex-a72`):
    small-cores = <0x0f>; }`, boot with `bootcpu=4`, `cpus=1` first; confirm A73's TCR supports
    16K (topaz does) and that the loader's `othercore.c` path runs the kernel on the A73 while UEFI
    stays on core 0. A53s are never started (they cannot use 16K page tables).
-4. **First kernel run.** `BENCH_DEFCONFIG=phone_first ./bench run` (or `tools/opencore.sh run`) with
-   the rebuilt loader+kernel, `features = <>`, `backlight { type = "soft" }`.
-   Expected log lines (from `Documentation/porting.md`): `board: zephyr …: no features listed`,
+4. **First kernel run (done; current package has live features).** The first run used
+   `features = <>` and `backlight { type = "soft" }` (log `board: zephyr …: no features listed`).
+   The current package has `features = "cpufreq-epss", "buttons-pmic"` and DCS backlight; a normal
+   boot prints `board: zephyr …: cpufreq-epss buttons-pmic` and
    `MiniIOMobileFramebuffer: display … on a panel of …`.
 
 Exit: kernel reaches the framebuffer/first log lines on one A73; QEMU `cortex-a72` boots the same
@@ -175,19 +185,24 @@ For each: add the feature to `features = <…>`, rebuild, run the matching `./be
 the log, compare with Android, record verified date + result in the package README, commit the
 smallest change.
 
-Done 2026-12-31: **USB device mode + console debugging** (test boot `usb=2`, normal boot keeps
-`otg=3`): DWC3 CDC-ECM `ue0` at 192.168.7.2/24, live kernel console over UDP to
-192.168.7.1:5140, and a raw console shell on TCP 192.168.7.2:2323; host helper
-`workbench/usbdebug.sh`. This is an ADB-like console channel, not the Android ADB protocol;
-real `adbd` transport is still open (G13).
+Done 2026-12-31: **live device package** (`a7cc28d`: panel `p19a_38_0e_0a_mp`, FT3683G SPI
+identity, 4 GB RAM, A610v2, clocks, DCS backlight, `cpufreq-epss` + `buttons-pmic`), **DCS
+backlight** (kernel `7d6266cb`: `backlight=1` DSI probe; `backlight=2` sent brightness and
+restored 265 at run end; screen change not visually checked; SM6225 has no MDSS GDSC, offset 0
+skips the check), **buttons-pmic** (`buttons=1`: PMIC arbiter `0x50010000`, PM6125 keys and
+events), **cpufreq-epss** (`cpufreq=1`: group 0 row 4 -> 6 at 1900 MHz, loop 34 -> 49), and
+**USB device mode + console debugging** (test boot `usb=2`, normal boot keeps `otg=3`): DWC3
+CDC-ECM `ue0` at 192.168.7.2/24, live kernel console over UDP to 192.168.7.1:5140, raw console
+shell on TCP 192.168.7.2:2323; host helper `workbench/usbdebug.sh`. This is not the Android ADB
+protocol; real `adbd` transport is still open (G13).
 
 | # | Piece | What it needs here | Notes / risk |
 | --- | --- | --- | --- |
-| 1 | Buttons (`buttons-pmic`, `buttons=1`) | confirm PMIC arbiter version and PON/volume GPIO in live tree; `buttons { }` | read-only support already; likely mostly data |
-| 2 | Thermal + CPU freq (`thermal { }`, `cpufreq-epss`, `thermal=1/2`, `cpufreq=1`) | `cpufreq { block = "osm" }` already drafted | verify OSM register layout works for SM6225 (docs say OSM supported) |
-| 3 | Brightness (`backlight=1/2`) | three clock offsets from `aosp-untested-kernel/5.15.185/drivers/clk/qcom/{gcc,dispcc}-khaje.c`: `gcc_disp_ahb_clk.halt_reg`, `mdss_core_gdsc.gdscr`, `disp_cc_mdss_ahb_clk`; `backlight { type = "dcs" }` | start with `backlight=1` (read only) |
-| 4 | Tearing-free frames (`display-scan`, `fb_scan=1`) | `display { intf1 }` already drafted | optional; timer-drawn frames work without it |
-| 5 | Touch (`touchscreen=-1` then `1`) | identify controller live (FocalTech FT3683G SPI vs Synaptics TCM I2C); write/adapt driver: FocalTech FTS SPI (adapt `board/fts.c` from FT3658U, cf. topaz/sapphire SM6225 FTS work) or Synaptics TCM; fill `touch { }` or `touch-i2c { }` | without touch the phone is just a picture |
+| 1 | Buttons (`buttons-pmic`, `buttons=1`) | confirm PMIC arbiter version and PON/volume GPIO in live tree; `buttons { }` | **done 2026-12-31**: `buttons=1` read arbiter `0x50010000`, PM6125 power-on block + GPIO5, key events |
+| 2 | Thermal + CPU freq (`thermal { }`, `cpufreq-epss`, `thermal=1/2`, `cpufreq=1`) | `cpufreq { block = "osm" }` already drafted | **cpufreq=1 done 2026-12-31** (row 4 -> 6, 1900 MHz, loop 34 -> 49); `thermal=1/2` open |
+| 3 | Brightness (`backlight=1/2`) | live clock offsets: `gcc_disp_ahb_clk` 0x1700c, `disp_cc_mdss_ahb_clk` 0x104c; no MDSS GDSC → `dispcc-mdss-gdscr = 0`; `backlight { type = "dcs" }` | **done 2026-12-31**: `backlight=1` DSI 0x5e94000 v2.4; `backlight=2` sent + restored 265; visible change not checked |
+| 4 | Tearing-free frames (`display-scan`, `fb_scan=1`) | `display { intf1 }` already drafted | optional; timer-drawn frames work without it; **do not enable** until `adreno.c` handles `dispcc-mdss-gdscr = 0` |
+| 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 50 MHz, input `fts_ts`); adapt `touch-ft3658u`/`board/fts.c` with live reset 60, IRQ 102, IOVDD 111, AVDD 35, coords and SE clocks/votes/pins/supplies | controller known; driver adaptation open |
 | 6 | SMP (all 4 A73) | G3 loader patch; `cpus=4`, `bootcpu=4`; confirm PSCI starts 0x100-0x103 | A53s stay parked (16K) |
 | 7 | GPU Adreno 610v2 (`gpu` feature, `gpu=1`, then `metal=1`) | **new driver path** for pre-GMU A6xx (no `gmu`/`cx_misc`/`rscc`; kgsl-smmu 0x59a0000, gpucc, `cx_dbgc` 0x5961000); zap shader from stock firmware; frequencies 1260…320 MHz; study `upstream/hakios-sapphire-a610` and `upstream/hakios-metal` | biggest driver task after radio; software rendering works without it |
 | 8 | UFS native (`ufs=2`, `phone_ufs_check`, then `ufs_native=1`, `phone_perf`) | loader already reads UFS; kernel's own UFS driver against `0x04804000` | only after `phone_ufs_check` says all bytes match |
@@ -218,24 +233,32 @@ real `adbd` transport is still open (G13).
   fires, heartbeat climbs, menu timeout picks `HakiOS (RAM disk)`, kernel mounts `md0`, starts
   `MiniIOMobileFramebuffer`, and calls `load_init_program` for `/sbin/launchd`.
 - Debug lines still in tree: `hakios: gic`/`gic2`/`irq`/`hv_wdt_pet`/`set_decrementer`.
+- **2026-12-31, live capture**: `capture_device.sh` + `capture_fastboot.sh` read the running
+  Android 17 build (`CP2A.260605.016`): panel `qcom,mdss_dsi_p19a_38_0e_0a_mp_video_dphy`,
+  FocalTech FT3683G SPI touch (`fts_ts`), 4 GB RAM, Adreno 610 v2 1260…320 MHz, framebuffer
+  `0x5c000000` + `0xf00000`, ramoops@48000000 size 0x200000. Package `a7cc28d` updated and
+  compared (36 values same, 0 differ); `logs/live-probe-1.txt` and `live-probe-2.txt`.
+- **2026-12-31, live1/live2 test boots**: `backlight=1 buttons=1 cpufreq=1` boot showed
+  `cpufreq-epss buttons-pmic`, cpufreq group 0 row 4 -> 6 at 1900 MHz (loop 34 -> 49), PMIC
+  arbiter `0x50010000` + PM6125 key events, DSI 0x5e94000 v2.4 (on, video, command);
+  `backlight=2` boot reported the panel's 5..4095 range, sent brightness with no `NOT SENT`
+  error, and restored 265 at run end. Screen change not visually checked; normal args restored.
 - **2026-12-31, USB device mode**: `usb=2` test image enumerates CDC-ECM (`1209:0001`), `ue0`
   192.168.7.2/24 is up, host ping 3/3; UDP console log on 5140 and raw TCP console shell on
   2323 (`ls /`, `echo`, `ps`) verified on the phone; quiet log had 0 per-event lines. Normal
   boot config restored to `otg=3`.
 
-## Next 10 actions (in order)
+## Next actions (in order)
 
-1. (Phone) `bash workbench/capture_device.sh`; then in fastboot `bash workbench/capture_fastboot.sh`.
-2. (Phone) `tools/opencore.sh dump --root` + `info`; record FB, RAM, panel, touch, boot vars.
-3. Rebuild `ports/hakios-device-zephyr` from `live.dts` (`--panel <live>`), add `device/xiaomi/zephyr`
-   manifest, build the EFI with `--add-board`.
-4. (Host) `QEMU_MEMORY=4G make qemu` baseline; try `opencore qemu <EFI> --duet`.
-5. ✅ (Code) loader `cores-per-cluster` support + `tools/devicetree.py` small-cores fix + test —
-   done 2026-12-30 on branch `zephyr` (uncommitted); phone verification still pending.
-6. (Code) ARMv8.0 kernel build (`XNU_CPU_FLAGS="-march=armv8-a -mtune=cortex-a73"`), QEMU
-   `cortex-a72` smoke test, scan for v8.1+ opcodes.
-7. (Phone) Phase 3: first `fastboot boot` (OpenDuet only / loader), capture stripes + log.
-8. (Phone) Phase 4: kernel with `bootcpu=4 cpus=1`, `phone_first`; iterate to first log lines.
-9. (Code) Phase 5: user-space v8.0 emulation (LSE/LDAPR) + identity route; SpringBoard software.
-10. Then hardware table Phase 6 in order (buttons → thermal/cpufreq → backlight → scan → touch → SMP →
-    GPU → UFS → radio → …).
+1. (Code+phone) FocalTech FT3683G SPI touch driver: adapt `touch-ft3658u`/`board/fts.c` from the
+   template; fill touch clock/vote/pin/supply values from the live DT; test `touchscreen=-1`
+   then `touchscreen=1`; enable `touch { }` only after the data is complete.
+2. (Phone) `thermal=1` TSENS check against Android; then `thermal=2`.
+3. (Phone) SMP `cpus=4` with `bootcpu=4`; confirm cores 5..7 start.
+4. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
+5. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
+   handles `dispcc-mdss-gdscr = 0`.
+6. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
+7. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
+8. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on `otg=3` and no
+   test args.

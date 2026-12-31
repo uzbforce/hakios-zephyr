@@ -110,13 +110,13 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 | --- | --- | --- |
 | 3 (OpenDuet) | screen stripes white/blue/green/yellow; OpenDuet text lines | OpenDuet started, read the DTB, mapped RAM, copied payload, started loading |
 | 3 (loader) | `display 1080x2396 at 0x…` (or the live panel size), `platform zephyr` | framebuffer found and matches `loader { fb-base }` |
-| 4 (kernel) | `board: zephyr (Xiaomi Redmi Note 17 4G (p19a), sm6225): no features listed` | kernel found its board row (`/chosen/darwin-board`) |
+| 4 (kernel) | `board: zephyr (Xiaomi Redmi Note 17 4G, sm6225): cpufreq-epss buttons-pmic` (first boot before 2026-12-31 used `no features listed`) | kernel found its board row (`/chosen/darwin-board`) |
 | 4 (kernel) | `MiniIOMobileFramebuffer: display … on a panel of …` | UEFI framebuffer became the display |
 | 5 | launchd, then SpringBoard drawn in software | Darwin user space is up |
-| 6 `buttons=1` | `buttons: PMIC arbiter version 0x…`, key peripheral lines, press/release | PMIC arbiter + keys work |
-| 6 `thermal=1` | `thermal: hottest sensor NN.N C` | TSENS works, plausible vs Android |
-| 6 `cpufreq=1` | `cpufreq: group 0/1 …: row A -> B …, NNNN MHz` | OSM cpufreq works |
-| 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works |
+| 6 `buttons=1` | `buttons: PMIC arbiter version 0x…`, key peripheral lines, press/release | PMIC arbiter + keys work (verified on phone: `0x50010000`, PM6125 power-on block + GPIO5, key events in `logs/live-probe-1.txt`) |
+| 6 `thermal=1` | `thermal: hottest sensor NN.N C` | TSENS works, plausible vs Android (not yet tested) |
+| 6 `cpufreq=1` | `cpufreq: group 0/1 …: row A -> B …, NNNN MHz` | OSM cpufreq works (verified: group 0 row 4 -> 6 at 1900 MHz, loop 34 -> 49) |
+| 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works (verified: DSI 0x5e94000 version 2.4; `backlight=2` sent and restored 265, visible change not checked) |
 | 6 `gpu=1` | `adreno: NAME: Adreno 610 … (chip 0x6010001)`, numbered steps to GPU clock measured | A610v2 driver works |
 | 6 `phone_ufs_check` | `ufs: native check:` all match | kernel UFS driver reliable |
 | 6 `usb=2` | `usbdev: ue0 192.168.7.2/24 up`; `usbdev: shell listening on 192.168.7.2:2323`; host ping to 192.168.7.2 works | USB device console channel works (not ADB protocol) |
@@ -152,6 +152,21 @@ Log file:                 (logs/…)
 Result:                   (pass / fail at step)
 Notes / next action:
 ```
+
+## 5a. Recorded phone runs (2026-12-31, redacted)
+
+| Item | Live capture | live1: backlight probe + keys + cpufreq | live2: backlight write |
+| --- | --- | --- | --- |
+| Date/time | 2026-12-31, ~19:17 local | 2026-12-31, ~19:31 local | 2026-12-31, ~19:36 local |
+| Kernel commit | n/a (Android 17 build `CP2A.260605.016`, kernel 5.15.211) | local live-package kernel, published as `7d6266cb` (built before the commit) | same kernel, published as `7d6266cb` |
+| Loader build | n/a | existing `mivendor` EFI loader (unchanged) | existing `mivendor` EFI loader (unchanged) |
+| Package | live capture only | live update, published as `a7cc28d` | live update, published as `a7cc28d` |
+| Boot args | n/a | `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1 thermal=0 bootcpu=4 otg=3 backlight=1 buttons=1 cpufreq=1 loader_return_after=45 return_fast=1` | `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1 thermal=0 bootcpu=4 otg=3 backlight=2 loader_return_after=35 return_fast=1` |
+| Phone state | Android 17, 4 GB SKU, slot a, unlocked | same; RAM-only `fastboot boot` | same; RAM-only `fastboot boot` |
+| Screen | n/a | not photographed; auto-return followed | not photographed; brightness change not visually checked; auto-return followed |
+| Log file | `firmware-extract/live/*` (gitignored) | `logs/live-probe-1.txt` | `logs/live-probe-2.txt` |
+| Result | pass: `live.dts` 17,598 lines; 36 package values same, 0 differ | pass: board `cpufreq-epss buttons-pmic`; cpufreq group 0 row 4 -> 6 at 1900 MHz (loop 34 -> 49); PMIC arbiter `0x50010000`, PM6125 channels 141/151, key events; DSI 0x5e94000 v2.4 ctrl 0x1f7 (on, video, command) | pass: DCS 5..4095, 2 bytes MSB first, video; no `NOT SENT`; run end restored 265 |
+| Notes / next | live values synced to package; open items in inventory §16 | normal args restored after tests; `display-scan` still off | normal args restored; `boot.img` repacked with `otg=3` only |
 
 ## 6. Stop conditions
 
