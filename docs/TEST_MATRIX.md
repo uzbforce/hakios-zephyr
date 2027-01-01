@@ -203,6 +203,16 @@ Notes / next action:
 | Result | pass: init rows `4 0`, floors `3 0`; hottest `30.7–31.1 C` over 40 s; Android hottest zone before test `cpu-1-3` `31.1 C` | pass: group 0 row `4 -> 6` (1900 MHz, loop 40 -> 49); held back `1 -> 2 -> 3 of 3` (rows `5 -> 4 -> 3`); `at the run's end: the groups back at rows 6 0` |
 | Notes / next | `thermal=1` read only, no rows written; normal image keeps `thermal=0` | low thresholds were test-only; normal `thermal=0` args restored, `boot.img` repacked; board check and 101 `boards_test` cases pass |
 
+### UFS native test boots (`ufs`, 2027-01-01)
+
+| Item | runs 3–5: mapping fixed, compare mismatch | run 6: pass |
+| --- | --- | --- |
+| Kernel / loader | local UFS work (`ufshc.c` UCD page mapping) | plus loader `logstore.c` separate log read-back buffer |
+| Boot args | `... ufs=2 ufs_native=1 ufs_native_check=1 loader_return_after=120 return_fast=1` | same |
+| Log file | `logs/ufs-run3-raw.txt`, `logs/ufs-run4-raw.txt`, `logs/ufs-run5-raw.txt` | `logs/ufs-run6-raw.txt` |
+| Result | native driver read 604 reads, 0 errors, 153 MB before a byte mismatch; mismatches at 4 MiB offsets on `modem_a` (loader `2b 2d...` log bytes vs native/Android data) | pass: `ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads`; loader 5127 ms, native 1819 ms; native 1,854 reads, 0 errors, 481,525,760 bytes |
+| Notes / next | fixed UEFI slot-0 descriptor page map in `ufshc.c` and loader live-log read-back buffer in `logstore.c` | normal `ufs` test args removed, `boot.img` repacked; host `uefi_descriptor_elsewhere` scenario passes |
+
 ## 6. Stop conditions
 
 - OpenDuet red screen: photograph, reboot, do not repeat until the cause is fixed on host/QEMU.

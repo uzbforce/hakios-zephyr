@@ -27,8 +27,10 @@ verified DCS backlight (`backlight=1/2`), PM6125 buttons (`buttons=1`), EPSS cpu
 `0x100`–`0x103`); the first run exposed an A53 in the loader's core list, fixed in loader
 kernel `dad39370`. Published: device `c1e3679`, kernel `f4475521` (on top of `dad39370`).
 Normal boot args now include `touchscreen=1`; `thermal=1/2` is verified in RAM test boots and the
-normal image keeps `thermal=0`. Next: `phone_ufs_check`/UFS native; G2 (LSE/LDAPR user-space
-emulation) still needs a check against later binaries.
+normal image keeps `thermal=0`. UFS native reads are verified with `ufs=2 ufs_native=1
+ufs_native_check=1`: 37 spans, 481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads. Next: GPU
+Adreno 610 v2 driver (G6); G2 (LSE/LDAPR user-space emulation) still needs a check against later
+binaries.
 
 ## 1a. Phone runs (RAM only, `fastboot boot`)
 
@@ -38,6 +40,7 @@ Test-only args (not in the normal image): `otg_debug=1` (USB log lines on screen
 full kernel log to `rawdump`), `backlight=1/2` (DCS probe / write), `buttons=1` (PMIC keys),
 `cpufreq=1` (EPSS clock check), `cpus=4` (all four A73s; normal image keeps `cpus=1`),
 `thermal=1/2` (TSENS read / limiter), `th_trip=N th_clear=N` (tenths of a degree),
+`ufs=2 ufs_native=1 ufs_native_check=1` (native UFS read/check; no writes),
 `touchscreen=-1` (look only), `fts_trace=1` (log first decoded touches), `fts_spi_hz=N`
 (override SPI rate), and USB device mode: replace `otg=3` with `usb=2` (never both;
 both nonzero starts neither mode). `usb=1` probes the controller read-only, `usblog=0` stops
@@ -192,17 +195,23 @@ Verified on the phone (2026-12-31 – 2027-01-01, live capture + RAM test boots)
   `logs/thermal-run2-raw.txt`).
 - SMP: `cpus=4` boot started MPIDR `0x100`–`0x103` (all four A73s); all four processors running
   (RRRR). The first run picked an A53; loader `dad39370` lists the boot core's cluster first.
+- UFS native read: `ufs=2 ufs_native=1 ufs_native_check=1` boot logged `ufs: native check done:
+  37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads` (loader 5127 ms, native 1819 ms);
+  native stats 1,854 reads, 0 errors, 481,525,760 bytes (`logs/ufs-run6-raw.txt`). Earlier runs
+  3–5 failed at 4 MiB chunk boundaries; fixed UEFI slot-0 command descriptor page mapping
+  (`ufshc.c`) and the loader live-log read-back buffer (`logstore.c`).
 - Fastboot: product `zephyr`, slot `a`, unlocked, hw-revision `10000`; `fastboot boot` works.
 
 Still open / waiting for drivers:
 
-- GPU A610v2 driver, UFS native read, WCN3950 radio, audio, camera, sensors, modem.
+- GPU A610v2 driver, WCN3950 radio, audio, camera, sensors, modem.
 - Live identity of sensor bus, fingerprint variant, charger/gauge, full PMIC list and RTC source.
 
 ## 6. Run log (newest first)
 
 | Date | What | Command | Result |
 | --- | --- | --- | --- |
+| 2027-01-01 | UFS native read (`ufs=2 ufs_native=1 ufs_native_check=1`) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `make loader`; `tools/opencore.sh validate/pack`; `fastboot boot` | earlier runs 3–5: UCD mapping fix made native reads work, but loader/native compare failed at 4 MiB boundaries with loader log bytes; fixes: `hc_uefi_map_ucd()` maps UEFI slot-0 command descriptor page `0xffffc000` separately from UTRL page `0xffff0000`; loader `log_check_buffer` decouples log read-back from shared `block_buffer`; run6: `ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads` (loader 5127 ms, native 1819 ms); native 1,854 reads, 0 errors, 481,525,760 bytes; logs `logs/ufs-run6-raw.txt`; normal args restored, `boot.img` repacked |
 | 2027-01-01 | Thermal TSENS (`thermal=1` read, `thermal=2` with low test trip) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `thermal=1 ...` then `thermal=2 cpufreq=1 th_trip=250 th_clear=200 ...` (`loader_return_after=35 return_fast=1`) | board `thermal { floor-mhz = <1000 1100>; }` added; `thermal=1` logged init rows `4 0`, floors `3 0` and hottest `30.7–31.1 C` over 40 s (Android hottest zone before test `cpu-1-3` `31.1 C`); `thermal=2` logged group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows `6 0` at run end; logs `logs/thermal-run1-raw.txt`, `logs/thermal-run2-raw.txt`; normal `thermal=0` args restored, `boot.img` repacked; `boards.py check` and 101 `boards_test` cases pass |
 | 2027-01-01 | FocalTech FT3683G touch **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `touchscreen=1 fts_trace=1 loader_return_after=35 return_fast=1` | look-only `touchscreen=-1` logged pins/votes/clocks/supplies; after EGPIO bit-12 fix ID `0x5572` firmware `0x33`; final pv2 decoder logged 9.6 MHz, ready 1079x2395 ten contacts, five touch-down events, no rejected reports (`logs/touch-run4-raw.txt`). Normal args now include `touchscreen=1`, `boot.img` repacked. Host: `boards.py check`/`doctor`/`status`, `boards_test` 101, focused touch tests, build, `verify.sh` pass; published device `c173d22`, kernel `f4475521` |
 | 2026-12-31 | SMP `cpus=4` **verified on the phone**; first run exposed A53 ordering bug (loader fixed `dad39370`) | `make loader`; `kernel/build.sh`; `tools/opencore.sh validate/pack`; `fastboot boot` with `cpus=4 loader_return_after=35 return_fast=1` | live3 (old loader): `cpus=4` started `0x101, 0x3 (A53), 0x102`; live4 (core list `100 101 102 103 3 2 1`): `CPU_ON` started `0x100, 0x101, 0x102, 0x103`, `GenericARMPE: all 4 processors are running (RRRR)`, auto-return saved the log; `make loader`, `boards_test` 101 OK, `loader_boot_test` ok, `check-publishable` pass; normal args restored, `boot.img` repacked |
@@ -260,13 +269,14 @@ Still open / waiting for drivers:
 ## 9. Immediate next step
 
 1. Live capture and the live package are done; DCS backlight (`backlight=1/2`), buttons
-   (`buttons=1`), cpufreq (`cpufreq=1`), SMP (`cpus=4` test) and touch (`touchscreen=1`)
-   are verified in test boots. Normal boot keeps `otg=3 touchscreen=1` with no test args; use
+   (`buttons=1`), cpufreq (`cpufreq=1`), SMP (`cpus=4` test), touch (`touchscreen=1`), thermal
+   (`thermal=1/2`) and UFS native reads/check (`ufs=2 ufs_native=1 ufs_native_check=1`) are
+   verified in test boots. Normal boot keeps `otg=3 touchscreen=1` with no test args; use
    `usb=2` in a test image and `workbench/usbdebug.sh` for the console channel. Reboot from
    the shell with `sysctl kern.hakios.restart_phone=1`.
-2. Next priority: `phone_ufs_check`/UFS native. Do not enable `display-scan` until `adreno.c`
+2. Next priority: GPU Adreno 610 v2 driver (G6). Do not enable `display-scan` until `adreno.c`
    handles `dispcc-mdss-gdscr = 0`.
-3. Later: GPU A610v2 driver (G6), WCN3950 radio (G9), audio/camera/sensors/modem (G11), real ADB
+3. Later: WCN3950 radio (G9), audio/camera/sensors/modem (G11), real ADB
    transport (G13), and a check of later Darwin user binaries for LSE/LDAPR traps (G2).
 
 ## 10. Upstream watch (2026-12-31)

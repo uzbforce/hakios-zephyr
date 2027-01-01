@@ -213,6 +213,12 @@ floors `3 0`, and hottest `30.7–31.1 C` over 40 s; Android's hottest zone just
 `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), and restored rows `6 0` at run end
 (`logs/thermal-run1-raw.txt`, `logs/thermal-run2-raw.txt`). Normal args keep `thermal=0`.
 
+Done 2027-01-01: **UFS native read** (`ufs=2 ufs_native=1 ufs_native_check=1`). Run 6 logged
+`ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads` (loader
+5127 ms, native 1819 ms; 1,854 native reads, 0 errors). Fixes: map UEFI slot-0 command
+descriptor page `0xffffc000` separately in `ufshc.c`, and give loader live-log read-back
+its own `log_check_buffer` in `logstore.c`. Normal args keep UFS off; log `logs/ufs-run6-raw.txt`.
+
 | # | Piece | What it needs here | Notes / risk |
 | --- | --- | --- | --- |
 | 1 | Buttons (`buttons-pmic`, `buttons=1`) | confirm PMIC arbiter version and PON/volume GPIO in live tree; `buttons { }` | **done 2026-12-31**: `buttons=1` read arbiter `0x50010000`, PM6125 power-on block + GPIO5, key events |
@@ -222,7 +228,7 @@ floors `3 0`, and hottest `30.7–31.1 C` over 40 s; Android's hottest zone just
 | 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 9.6 MHz, input `fts_ts`); `touch-ft3683g` uses reset 60, IRQ 102, IOVDD 111, AVDD 35, coords 1079x2395, SE clocks/votes/pins 6/7/71/80 and `pv2` report decode | **done 2027-01-01**: ID `0x5572`, firmware `0x33`, five decoded touch-down events; normal image uses `touchscreen=1`; shell `input` not run |
 | 6 | SMP (all 4 A73) | G3 loader patch; `cpus=4`, `bootcpu=4`; confirm PSCI starts 0x100-0x103 | **done 2026-12-31**: all four A73s start (`dad39370`); A53s stay parked (16K); normal image keeps `cpus=1` |
 | 7 | GPU Adreno 610v2 (`gpu` feature, `gpu=1`, then `metal=1`) | **new driver path** for pre-GMU A6xx (no `gmu`/`cx_misc`/`rscc`; kgsl-smmu 0x59a0000, gpucc, `cx_dbgc` 0x5961000); zap shader from stock firmware; frequencies 1260…320 MHz; study `upstream/hakios-sapphire-a610` and `upstream/hakios-metal` | biggest driver task after radio; software rendering works without it |
-| 8 | UFS native (`ufs=2`, `phone_ufs_check`, then `ufs_native=1`, `phone_perf`) | loader already reads UFS; kernel's own UFS driver against `0x04804000` | only after `phone_ufs_check` says all bytes match |
+| 8 | UFS native (`ufs=2`, `phone_ufs_check`, then `ufs_native=1`, `phone_perf`) | loader already reads UFS; kernel's own UFS driver against `0x04804000` | **done 2027-01-01**: `ufs_native_check=1` checked 37 spans, 481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads; normal image keeps UFS off |
 | 9 | Wi-Fi + BT WCN3950 (`wifi=1`, `bt=-1/1/2`) | new driver/port for CNSS-style WCN3950 (not WCN6750 ath11k); firmware files from the phone (`bdwlan*`, `wlanmdsp`? read live), `icnss@C800000`, `wlan_msa_region@51900000`; nearest reference topaz/sapphire integrated WCN3988 | large; needs firmware reverse-engineering/porting |
 | 10 | Audio (`adsp`, codec, speaker, mic) | WCD937x codec + Bolero macros + amp chips (OCA72xxx/FS1815); ADSP firmware `adsp.mdt` from phone; new codec support (current driver is WCD938x) | large |
 | 11 | Sensors (`sensors=1/2`) | likely on SLPI sensor DSP (check live); HakiOS IMU drivers are only for AP-I2C LSM6DSO/BMI160 | maybe not reachable without sensor DSP work |
@@ -288,13 +294,19 @@ floors `3 0`, and hottest `30.7–31.1 C` over 40 s; Android's hottest zone just
   group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows
   `6 0` at run end. `boards.py check`, `doctor`, `status` and 101 `boards_test` cases pass;
   normal `thermal=0` args restored and `boot.img` repacked.
+- **2027-01-01, UFS native**: runs 3–5 proved the UEFI slot-0 command descriptor page mapping
+  (`0xffffc000`, separate from UTRL `0xffff0000`) lets the kernel's own driver read UFS, but the
+  loader/native compare failed at 4 MiB chunk boundaries: loader live-log read-back reused the
+  shared `block_buffer`. `logstore.c` got a separate 64 KiB `log_check_buffer`. Run 6
+  (`logs/ufs-run6-raw.txt`) logged `ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE
+  SAME, 0 failed reads` (loader 5127 ms, native 1819 ms; 1,854 native reads, 0 errors). Normal
+  args restored (`ufs` test args removed) and `boot.img` repacked.
 
 ## Next actions (in order)
 
-1. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
-2. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
+1. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
    handles `dispcc-mdss-gdscr = 0`.
-3. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
-4. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
-5. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on
+2. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
+3. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
+4. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on
    `otg=3 touchscreen=1` and no test args (cpus=1). SMP `cpus=4` is verified in a test boot.

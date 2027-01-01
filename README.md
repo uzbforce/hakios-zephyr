@@ -12,8 +12,8 @@ port booted from RAM via OpenCore/OpenDuet (`fastboot boot`) — **not** the And
 Started 2026-12-30. Current phase: RAM boot reaches the XNU shell on one Cortex-A73; USB OTG host
 keyboard/mouse works; DWC3 device mode gives a USB Ethernet live log and a raw console shell.
 Live capture (2026-12-31) fixed the phone data, and test boots verified DCS backlight, PM6125
-buttons, EPSS cpufreq, four-core SMP, the FocalTech FT3683G touch driver and the thermal limiter.
-Next: UFS native.
+buttons, EPSS cpufreq, four-core SMP, the FocalTech FT3683G touch driver, the thermal limiter and
+native UFS reads. Next: GPU Adreno 610 v2 driver (G6).
 
 ## The three repositories
 
@@ -68,11 +68,16 @@ Verified on the phone with RAM-only `fastboot boot`:
   `30.7–31.1 C`, matching Android's hottest zone `cpu-1-3` (`31.1 C`) just before the test;
   with `cpufreq=1` and a temporary 25 °C trip point, `thermal=2` held group 0 row 6 -> 3 and
   restored row 6 at run end. Normal image keeps `thermal=0` (no periodic log on screen).
+- UFS native reads work: a RAM test boot with `ufs=2 ufs_native=1 ufs_native_check=1` checked
+  37 spans (481,501,184 bytes) through the loader and the kernel's own UFS driver with 0
+  `NOT THE SAME` bytes and 0 failed reads; the native driver did 1,854 reads with 0 errors.
+  Fixes: map UEFI's command descriptor page separately (`ufshc.c`), and give the loader's live
+  log read-back its own buffer (`logstore.c`); normal boot args keep UFS off.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3 touchscreen=1` (test args are removed after each test).
 
 Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
-shell), storage, GPU, radio, audio, camera, sensors, modem, and
+shell), GPU, radio, audio, camera, sensors, modem, and
 LSE/LDAPR emulation for later Darwin user binaries. See `docs/PORTING_STATUS.md` §7 for the gap
 register.
 

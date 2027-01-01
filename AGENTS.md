@@ -176,11 +176,12 @@ INTID 19; cache coherency between loader and kernel cores; loader log in `rawdum
 auto-return; PAN/UAO guards; USB OTG host keyboard/mouse (`otg=3`, logs/auto5.txt); and USB
 device mode (`usb=2` test boot: CDC-ECM `ue0` 192.168.7.2/24, UDP console log to
 192.168.7.1:5140, raw TCP console shell on 2323; helper `workbench/usbdebug.sh`; not the ADB
-protocol).
+protocol); and UFS native reads (`ufs=2 ufs_native=1 ufs_native_check=1`: 37 spans,
+481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads; `logs/ufs-run6-raw.txt`).
 
 ## Next steps
 
-1. UFS native (`phone_ufs_check`), GPU A610v2, WCN3950, and G2 when a later Darwin binary traps.
+1. GPU A610v2, WCN3950, and G2 when a later Darwin binary traps.
    Keep USB device mode off unless `usb=2` is
    set; `usb=` and `otg=` conflict and start neither. Normal image keeps `cpus=1` for now;
    `cpus=4` is verified in a test boot; touch is verified and stays on (`touchscreen=1`).
