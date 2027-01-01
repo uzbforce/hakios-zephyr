@@ -193,10 +193,18 @@ backlight** (kernel `7d6266cb`: `backlight=1` DSI probe; `backlight=2` sent brig
 restored 265 at run end; screen change not visually checked; SM6225 has no MDSS GDSC, offset 0
 skips the check), **buttons-pmic** (`buttons=1`: PMIC arbiter `0x50010000`, PM6125 keys and
 events), **cpufreq-epss** (`cpufreq=1`: group 0 row 4 -> 6 at 1900 MHz, loop 34 -> 49), and
-**USB device mode + console debugging** (test boot `usb=2`, normal boot keeps `otg=3`): DWC3
+**USB device mode + console debugging** (test boot `usb=2`, normal boot keeps `otg=3 touchscreen=1`): DWC3
 CDC-ECM `ue0` at 192.168.7.2/24, live kernel console over UDP to 192.168.7.1:5140, raw console
 shell on TCP 192.168.7.2:2323; host helper `workbench/usbdebug.sh`. This is not the Android ADB
 protocol; real `adbd` transport is still open (G13).
+
+Done 2027-01-01: **FocalTech FT3683G SPI touch** (`touch-ft3683g` in package `c173d22`, kernel
+`f4475521`): `touchscreen=-1` look-only boot read pin/vote/clock/supply state; `touchscreen=1`
+logged ID `0x5572`, firmware `0x33`, GENI SPI 9.6 MHz, `touchscreen ready, 1079x2395, ten
+contacts`, and five decoded touch-down events with no rejected reports (`logs/touch-run4-raw.txt`).
+Required khaje EGPIO bit-12 enable for GPIO111 and vendor `pv2` report decode (4-byte header,
+8-byte records, 16-bit 1/16-pixel coordinates); normal boot args now include `touchscreen=1`.
+Shell `input` program was not run.
 
 | # | Piece | What it needs here | Notes / risk |
 | --- | --- | --- | --- |
@@ -204,7 +212,7 @@ protocol; real `adbd` transport is still open (G13).
 | 2 | Thermal + CPU freq (`thermal { }`, `cpufreq-epss`, `thermal=1/2`, `cpufreq=1`) | `cpufreq { block = "osm" }` already drafted | **cpufreq=1 done 2026-12-31** (row 4 -> 6, 1900 MHz, loop 34 -> 49); `thermal=1/2` open |
 | 3 | Brightness (`backlight=1/2`) | live clock offsets: `gcc_disp_ahb_clk` 0x1700c, `disp_cc_mdss_ahb_clk` 0x104c; no MDSS GDSC → `dispcc-mdss-gdscr = 0`; `backlight { type = "dcs" }` | **done 2026-12-31**: `backlight=1` DSI 0x5e94000 v2.4; `backlight=2` sent + restored 265; visible change not checked |
 | 4 | Tearing-free frames (`display-scan`, `fb_scan=1`) | `display { intf1 }` already drafted | optional; timer-drawn frames work without it; **do not enable** until `adreno.c` handles `dispcc-mdss-gdscr = 0` |
-| 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 50 MHz, input `fts_ts`); adapt `touch-ft3658u`/`board/fts.c` with live reset 60, IRQ 102, IOVDD 111, AVDD 35, coords and SE clocks/votes/pins/supplies | controller known; driver adaptation open |
+| 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 9.6 MHz, input `fts_ts`); `touch-ft3683g` uses reset 60, IRQ 102, IOVDD 111, AVDD 35, coords 1079x2395, SE clocks/votes/pins 6/7/71/80 and `pv2` report decode | **done 2027-01-01**: ID `0x5572`, firmware `0x33`, five decoded touch-down events; normal image uses `touchscreen=1`; shell `input` not run |
 | 6 | SMP (all 4 A73) | G3 loader patch; `cpus=4`, `bootcpu=4`; confirm PSCI starts 0x100-0x103 | **done 2026-12-31**: all four A73s start (`dad39370`); A53s stay parked (16K); normal image keeps `cpus=1` |
 | 7 | GPU Adreno 610v2 (`gpu` feature, `gpu=1`, then `metal=1`) | **new driver path** for pre-GMU A6xx (no `gmu`/`cx_misc`/`rscc`; kgsl-smmu 0x59a0000, gpucc, `cx_dbgc` 0x5961000); zap shader from stock firmware; frequencies 1260…320 MHz; study `upstream/hakios-sapphire-a610` and `upstream/hakios-metal` | biggest driver task after radio; software rendering works without it |
 | 8 | UFS native (`ufs=2`, `phone_ufs_check`, then `ufs_native=1`, `phone_perf`) | loader already reads UFS; kernel's own UFS driver against `0x04804000` | only after `phone_ufs_check` says all bytes match |
@@ -220,7 +228,8 @@ protocol; real `adbd` transport is still open (G13).
 - Fill `ports/hakios-device-zephyr/README.md` state table with dated, on-phone verified results.
 - Publish images without Apple data (`make publish`); document the `fastboot boot` command.
 - Upstream the generic work as separate changes to `hakiOS main`: loader cluster layout (G3/G4),
-  ARMv8.0 build option + a64emu LSE/LDAPR (G1/G2), A610v2 GPU driver, WCN3950 radio, touch driver.
+  ARMv8.0 build option + a64emu LSE/LDAPR (G1/G2), A610v2 GPU driver, WCN3950 radio,
+  `touch-ft3683g` with tiled TLMM/EGPIO and `pv2` reports.
 - Update `AGENTS.md`, this plan, the inventory and the status file after each phase.
 
 ## Progress log (phone runs)
@@ -254,18 +263,24 @@ protocol; real `adbd` transport is still open (G13).
 - **2026-12-31, USB device mode**: `usb=2` test image enumerates CDC-ECM (`1209:0001`), `ue0`
   192.168.7.2/24 is up, host ping 3/3; UDP console log on 5140 and raw TCP console shell on
   2323 (`ls /`, `echo`, `ps`) verified on the phone; quiet log had 0 per-event lines. Normal
-  boot config restored to `otg=3`.
+  boot config restored to `otg=3` (normal args now also include `touchscreen=1`).
+- **2027-01-01, touch**: `touch-ft3683g` enabled in `board.dts` with SE2 clocks/vote, bus pins
+  6/7/71/80, GPIO-switched IOVDD 111 and AVDD 35, reset 60, IRQ 102, coords 1079x2395 and
+  9.6 MHz SPI. Look-only boot (`logs/touch-look-raw.txt`) read the pin/clock/supply state. The
+  first full boot read ID `0x0000`; setting EGPIO enable bit 12 for GPIO111 in `tlmm.h` fixed
+  power. Final boot (`logs/touch-run4-raw.txt`) logged ID `0x5572`, firmware `0x33`, 9.6 MHz,
+  ready 1079x2395 ten contacts, five decoded `pv2` touch-down events, no rejected reports.
+  Host: `boards.py check`/`doctor`/`status`, `boards_test` 101 OK, focused touch tests,
+  `kernel/build.sh -j8`, `verify.sh` pass. Normal args now include `touchscreen=1`; published
+  device `c173d22`, kernel `f4475521`. Shell `input` program not run.
 
 ## Next actions (in order)
 
-1. (Code+phone) FocalTech FT3683G SPI touch driver: adapt `touch-ft3658u`/`board/fts.c` from the
-   template; fill touch clock/vote/pin/supply values from the live DT; test `touchscreen=-1`
-   then `touchscreen=1`; enable `touch { }` only after the data is complete.
-2. (Phone) `thermal=1` TSENS check against Android; then `thermal=2`.
-3. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
-4. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
+1. (Phone) `thermal=1` TSENS check against Android; then `thermal=2`.
+2. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
+3. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
    handles `dispcc-mdss-gdscr = 0`.
-5. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
-6. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
-7. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on `otg=3` and no
-   test args (cpus=1). SMP `cpus=4` is verified in a test boot.
+4. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
+5. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
+6. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on
+   `otg=3 touchscreen=1` and no test args (cpus=1). SMP `cpus=4` is verified in a test boot.

@@ -71,7 +71,7 @@ BENCH_BOARD=zephyr BENCH_DEFCONFIG=phone_look ./bench run
 | `cpufreq=1` | | log `cpufreq: group N …: row A -> B …, NNNN MHz` |
 | `ddr=1`, `ddr=2` | | RPMh memory bandwidth vote |
 | `buttons=1` | | log PMIC arbiter version, keys found, each press/release |
-| `touchscreen=-1`, `touchscreen=1` | -1 read only, 1 full | touch driver bring-up; `touch_flip` mirrors axes |
+| `touchscreen=-1`, `touchscreen=1` | -1 read only, 1 full (normal image uses 1) | touch driver; `fts_trace=1` logs first decoded touches, `fts_spi_hz=N` overrides SPI rate (1–12 MHz), `touch_flip` mirrors axes |
 | `sensors=1`, `sensors=2` | 1 identity, 2 sample at 104 Hz | only for the AP-I2C IMU drivers (may not apply to zephyr's sensor DSP) |
 | `wifi=1` | | Wi-Fi driver log; needs the WCN3950 driver |
 | `bt=-1`, `bt=1`, `bt=2` | -1 inspect, 1 identify, 2 hand to Darwin | Bluetooth bring-up |
@@ -91,8 +91,9 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 
 ## 2a. USB debugging test (device mode, RAM only)
 
-1. Put `usb=2` in the test image's boot args **instead of** `otg=3` (do not keep both). For a
-   self-returning test, add `loader_return_after=90 return_fast=1`.
+1. Put `usb=2` in the test image's boot args **instead of** `otg=3` (do not keep both); keep
+   `touchscreen=1` if you want touch. For a self-returning test, add `loader_return_after=90
+   return_fast=1`.
 2. Boot with `fastboot boot`; connect the phone to the host with a data-capable USB cable.
 3. On the host (Linux `cdc_ether`): allow the firewall on the new USB interface, then run
    `sudo workbench/usbdebug.sh net` once (sets 192.168.7.1/24) and check ping 3/3 to 192.168.7.2.
@@ -102,7 +103,8 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 5. Expected: `usbdev: started with usb=2`, `usbdev: ue0 192.168.7.2/24 up`, `usbdev: shell listening
    on 192.168.7.2:2323`; no `usbdev: event` lines unless `usb_debug=1`; ping 3/3; shell commands
    return console output. With `usb=` and `otg=` both set, expect the conflict message and no USB.
-6. Restore the normal `otg=3` config after the test, and remove the temporary firewall rule.
+6. Restore the normal `otg=3 touchscreen=1` config after the test, and remove the temporary
+   firewall rule.
 
 ## 3. Expected log lines, phase by phase
 
@@ -110,13 +112,14 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 | --- | --- | --- |
 | 3 (OpenDuet) | screen stripes white/blue/green/yellow; OpenDuet text lines | OpenDuet started, read the DTB, mapped RAM, copied payload, started loading |
 | 3 (loader) | `display 1080x2396 at 0x…` (or the live panel size), `platform zephyr` | framebuffer found and matches `loader { fb-base }` |
-| 4 (kernel) | `board: zephyr (Xiaomi Redmi Note 17 4G, sm6225): cpufreq-epss buttons-pmic` (first boot before 2026-12-31 used `no features listed`) | kernel found its board row (`/chosen/darwin-board`) |
+| 4 (kernel) | `board: zephyr (Xiaomi Redmi Note 17 4G, sm6225): cpufreq-epss buttons-pmic touch-ft3683g` (early boots used fewer features) | kernel found its board row (`/chosen/darwin-board`) |
 | 4 (kernel) | `MiniIOMobileFramebuffer: display … on a panel of …` | UEFI framebuffer became the display |
 | 5 | launchd, then SpringBoard drawn in software | Darwin user space is up |
 | 6 `buttons=1` | `buttons: PMIC arbiter version 0x…`, key peripheral lines, press/release | PMIC arbiter + keys work (verified on phone: `0x50010000`, PM6125 power-on block + GPIO5, key events in `logs/live-probe-1.txt`) |
 | 6 `thermal=1` | `thermal: hottest sensor NN.N C` | TSENS works, plausible vs Android (not yet tested) |
 | 6 `cpufreq=1` | `cpufreq: group 0/1 …: row A -> B …, NNNN MHz` | OSM cpufreq works (verified: group 0 row 4 -> 6 at 1900 MHz, loop 34 -> 49) |
 | 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works (verified: DSI 0x5e94000 version 2.4; `backlight=2` sent and restored 265, visible change not checked) |
+| 6 `touchscreen=1` | `fts: FT3683G ID 0x5572`, firmware `0x33`, `actual SPI 9600000 Hz`, `touchscreen ready, 1079x2395, ten contacts`; with `fts_trace=1`: `fts: finger 0 DOWN at x,y` | FT3683G touch works (verified on phone: five decoded touch-down events, no rejected reports, `logs/touch-run4-raw.txt`; shell `input` program not run) |
 | 6 `gpu=1` | `adreno: NAME: Adreno 610 … (chip 0x6010001)`, numbered steps to GPU clock measured | A610v2 driver works |
 | 6 `phone_ufs_check` | `ufs: native check:` all match | kernel UFS driver reliable |
 | 6 `usb=2` | `usbdev: ue0 192.168.7.2/24 up`; `usbdev: shell listening on 192.168.7.2:2323`; host ping to 192.168.7.2 works | USB device console channel works (not ADB protocol) |
@@ -179,6 +182,16 @@ Notes / next action:
 | Log file | `logs/live-probe-3-smp.txt` | `logs/live-probe-4-smp2.txt` |
 | Result | bug found: loader listed core 3 (A53) before the fourth A73; `CPU_ON` started MPIDR 0x101, 0x3, 0x102; `GenericARMPE: all 4 processors are running (RRRR)` | pass: loader list `100 101 102 103 3 2 1`; `CPU_ON` started MPIDR 0x100, 0x101, 0x102, 0x103; all 4 processors running (RRRR); auto-return saved the log |
 | Notes / next | fixed in loader `arch/arm64/boot/src/run.c` (same-cluster cores first) | normal `cpus=1` args restored; `make loader`, `boards_test` (101), `loader_boot_test` pass; normal `boot.img` repacked |
+
+### Touch test boots (`touchscreen`, 2027-01-01)
+
+| Item | look-only | run 2: ID ready, old decoder | run 4: pv2 pass |
+| --- | --- | --- | --- |
+| Kernel / package | local touch work (published `f4475521` / `c173d22`) | same | same |
+| Boot args | normal args with `touchscreen=-1 loader_return_after=35 return_fast=1` | `... otg=3 touchscreen=1 loader_return_after=35 return_fast=1` | `... otg=3 touchscreen=1 fts_trace=1 loader_return_after=35 return_fast=1` |
+| Log file | `logs/touch-look-raw.txt` | `logs/touch-run2-raw.txt` | `logs/touch-run4-raw.txt` |
+| Result | pass: logged pin/vote/clock/supply state without starting touch | pass: `FT3683G ID 0x5572`, firmware `0x33`, GENI 9.6 MHz, `touchscreen ready, 1079x2395, ten contacts`; old FT3658U decoder decoded no touches | pass: five decoded `pv2` touch-down events, no rejected reports; shell prompt visible; earlier first full boot had ID `0x0000` until `tlmm.h` set EGPIO enable bit 12 |
+| Notes / next | fixed unpowered GPIO111 with EGPIO bit-12 enable | switched to vendor `pv2` report layout (4-byte header, 8-byte records, 16-bit 1/16-pixel coords) and accepted 84-byte idle report | normal args now include `touchscreen=1` (`boot.img` repacked); host checks `boards.py check`/`doctor`/`status`, 101 `boards_test` cases, focused touch tests, build and `verify.sh` pass; `input` program not run |
 
 ## 6. Stop conditions
 

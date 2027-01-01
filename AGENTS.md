@@ -18,7 +18,7 @@ The target phone has an unlocked bootloader and SukiSu root. It is not always co
 `adb devices` before planning phone steps. Never write personal data (passwords, serial numbers,
 MAC, IMEI, dumps) into this repository.
 
-## Repositories (published 2026-12-31)
+## Repositories (published 2026-12-31; latest state 2027-01-01)
 
 | Repository | Branch | What goes there |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ For a fresh clone use `Documentation/building.md` in the kernel repo for the Dar
 | Board package | `tools/device.py add --from $PORT_REPO`, `tools/boards.py check`, `tools/boards.py status zephyr`, `tools/boards.py compare zephyr --dts $LIVE_CAPTURE/live.dts` |
 | Loader | `make loader` → `arch/arm64/boot/loader.efi` |
 | Loader UEFI boot in QEMU | `workbench/loader_boot_test.sh arch/arm64/boot/loader.efi` (9 checks) |
-| Board/core tests | `python3 workbench/boards_test.py` (100 OK), `workbench/porting_test.sh` (48 checks) |
+| Board/core tests | `python3 workbench/boards_test.py` (101 OK), `workbench/porting_test.sh` (48 checks) |
 | Kernel (real link, cctools) | `XNU_CPU_FLAGS="-march=armv8-a -mtune=cortex-a73 -DHAKIOS_ARM_V80=1" kernel/build.sh -j8` → `$XNU_SRC/BUILD/obj/mach.development.bcm2837` (~19.5 MB) |
 | Kernel (LLVM check) | `make kernel-check` (overwrites the cctools kernel; rebuild with cctools for a phone image) |
 | Kernel in QEMU | `QEMU_MEMORY=4G make qemu` (boots to shell; 3 known upstream/QEMU check failures, see PORTING_STATUS §3) |
@@ -129,13 +129,14 @@ Known upstream failures at `af2c2899` (not caused by this workspace): `make chec
 `maintainers_test.py`, `mkimage26` helper, `bootargs_test.py`). Do not "fix" these unless the
 task needs it.
 
-### Phone boot path (verified 2026-12-31)
+### Phone boot path (verified 2027-01-01)
 
 - RAM only: `adb reboot bootloader` → `fastboot boot boot/opencore/out/mivendor/boot.img`.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
-  thermal=0 bootcpu=4 otg=3`. Test-only args: `otg_debug=1`, `otg_poll_us=N`,
+  thermal=0 bootcpu=4 otg=3 touchscreen=1`. Test-only args: `otg_debug=1`, `otg_poll_us=N`,
   `loader_return_after=N return_fast=1`, `backlight=1/2`, `buttons=1`, `cpufreq=1`, `cpus=4`
-  (tested: four A73s). USB device mode test boot: replace `otg=3` with `usb=2`
+  (tested: four A73s), `touchscreen=-1` (look only), `fts_trace=1`, `fts_spi_hz=N`. USB
+  device mode test boot: replace `otg=3` with `usb=2`
   (`usb=1` probe only; `usb=` and `otg=` together start neither); host helper
   `workbench/usbdebug.sh {net,log,shell,status}`. Reboot from the shell:
   `sysctl kern.hakios.restart_phone=1`.
@@ -148,8 +149,7 @@ task needs it.
 
 ## Main open technical problems (see `docs/PORTING_STATUS.md` §7)
 
-- **Next items — bring-up drivers:** FocalTech FT3683G SPI touch driver (controller identified
-  live; input `fts_ts`; adapt `touch-ft3658u` and fill clock/vote/pin/supply data), `thermal=1/2`
+- **Next items — bring-up drivers:** `thermal=1/2`
   TSENS check, UFS native read (`phone_ufs_check` first), GPU Adreno 610 v2 pre-GMU driver (G6),
   WCN3950 CNSS radio (G9), audio/camera/sensors/modem later (G11), Darwin user-space images and
   tools (G10). Do not enable `display-scan` until `adreno.c` handles
@@ -160,7 +160,9 @@ task needs it.
   and in `reference/ios-topaz`, `reference/ios-sapphire`. Ramdisk tools run without traps so far.
 
 Done and verified on the phone: live capture (2026-12-31) and live-derived package `a7cc28d`
-(active panel `p19a_38_0e_0a_mp`, FT3683G SPI, 4 GB RAM, A610v2); DCS backlight
+(active panel `p19a_38_0e_0a_mp`, FT3683G SPI, 4 GB RAM, A610v2); FocalTech FT3683G SPI touch
+(`touchscreen=1`, kernel `f4475521`, package `c173d22`: ID `0x5572`, firmware `0x33`, GENI SPI
+9.6 MHz, five decoded touch-down events, no rejected reports; shell `input` not run); DCS backlight
 (`backlight=1` DSI probe, `backlight=2` brightness sent/restore 265; no MDSS GDSC so kernel
 `7d6266cb` skips the GDSC check when offset is 0; visible change not checked); `buttons-pmic`
 (`buttons=1`: PMIC arbiter 0x50010000, PM6125 keys); `cpufreq-epss` (`cpufreq=1`: group 0
@@ -176,15 +178,12 @@ protocol).
 
 ## Next steps
 
-1. Touch driver: adapt `touch-ft3658u`/`board/fts.c` for FocalTech FT3683G on SPI SE2 using the
-   live DT (reset GPIO 60, IRQ 102, IOVDD 111, AVDD 35, SE clock/votes/pins/supplies); test
-   `touchscreen=-1` then `touchscreen=1`.
-2. Then `thermal=1` (TSENS compare with Android), UFS native (`phone_ufs_check`), GPU A610v2,
+1. `thermal=1` (TSENS compare with Android), UFS native (`phone_ufs_check`), GPU A610v2,
    WCN3950, and G2 when a later Darwin binary traps. Keep USB device mode off unless `usb=2` is
    set; `usb=` and `otg=` conflict and start neither. Normal image keeps `cpus=1` for now;
-   `cpus=4` is verified in a test boot.
-3. Save every successful update: commit/push per the rules above; keep normal boot args at
-   `otg=3` (no test args) after each test.
+   `cpus=4` is verified in a test boot; touch is verified and stays on (`touchscreen=1`).
+2. Save every successful update: commit/push per the rules above; keep normal boot args at
+   `otg=3 touchscreen=1` (no test args) after each test.
 
 ## Style of work
 

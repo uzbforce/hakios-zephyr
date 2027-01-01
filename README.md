@@ -12,7 +12,7 @@ port booted from RAM via OpenCore/OpenDuet (`fastboot boot`) — **not** the And
 Started 2026-12-30. Current phase: RAM boot reaches the XNU shell on one Cortex-A73; USB OTG host
 keyboard/mouse works; DWC3 device mode gives a USB Ethernet live log and a raw console shell.
 Live capture (2026-12-31) fixed the phone data, and test boots verified DCS backlight, PM6125
-buttons and EPSS cpufreq. Next: the FT3683G SPI touch driver, thermal, SMP and UFS.
+buttons, EPSS cpufreq, four-core SMP and the FocalTech FT3683G touch driver. Next: thermal and UFS.
 
 ## The three repositories
 
@@ -27,7 +27,7 @@ package; the workspace repo records what is true on the phone and how to test it
 upstream later rewrote `common` (`hxnu-12377.121.6`, new layout) with no merge base with
 `zephyr`; do not merge it into `zephyr`.
 
-## Current state (2026-12-31)
+## Current state (2027-01-01)
 
 Verified on the phone with RAM-only `fastboot boot`:
 
@@ -58,11 +58,16 @@ Verified on the phone with RAM-only `fastboot boot`:
 - SMP works with `cpus=4` (test boot; loader `dad39370` and kernel `7d6266cb`): all four Cortex-A73
   cores (`MPIDR 0x100..0x103`) run. The first test picked an A53 core, which led to the loader's
   same-cluster ordering fix; the normal image still uses `cpus=1`.
+- FocalTech FT3683G touch works with `touchscreen=1` (now in the normal boot args): GENI SPI SE2
+  at 9.6 MHz, GPIO-switched IOVDD 111 and AVDD 35, ID `0x5572`, firmware `0x33`. The final RAM
+  test boot decoded five touch-down events with no rejected reports and posts to
+  `/dev/hakios-touch`; the shell's `input` program reads that device (the program was not run in
+  this test).
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
-  thermal=0 bootcpu=4 otg=3` (test args are removed after each test).
+  thermal=0 bootcpu=4 otg=3 touchscreen=1` (test args are removed after each test).
 
 Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
-shell), touch driver, thermal limits, storage, GPU, radio, audio, camera, sensors, modem, and
+shell), thermal limits, storage, GPU, radio, audio, camera, sensors, modem, and
 LSE/LDAPR emulation for later Darwin user binaries. See `docs/PORTING_STATUS.md` §7 for the gap
 register.
 
@@ -194,8 +199,10 @@ Never commit Apple files, vendor firmware, device-tree dumps, serials, MAC, IMEI
 - **Display:** DSI0 `0x5e94000`, intf1 `0x5e6b800`, DISPCC `0x5f00000`; live panel
   `p19a_38_0e_0a_mp_video_dphy`, 1080×2396 @120/90/60, video mode, DCS brightness 5..4095
   (init 265, inverted DBV); no MDSS GDSC on SM6225.
-- **Touch:** FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 50 MHz, node `touch@0`), input `fts_ts`;
-  Synaptics I2C node disabled. Reset GPIO 60, IRQ 102, IOVDD 111, AVDD 35.
+- **Touch:** FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 9.6 MHz, node `touch@0`), input `fts_ts`;
+  Synaptics I2C node disabled. Reset GPIO 60, IRQ 102, IOVDD 111, AVDD 35. HakiOS driver
+  `touch-ft3683g` works; reports use the vendor `pv2` layout (4-byte header, 8-byte records,
+  16-bit 1/16-pixel coordinates).
 - **Radio:** WCN3950 CNSS-style (`icnss@C800000`, `wlan_msa_region@51900000`, `bt_wcn3990`).
 - **Boot:** header v4, 4096 page, separate vendor_boot (v4, DTB set + overlays) and dtbo;
   OpenCore/OpenDuet works from RAM with `fastboot boot`.
