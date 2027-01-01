@@ -28,9 +28,13 @@ verified DCS backlight (`backlight=1/2`), PM6125 buttons (`buttons=1`), EPSS cpu
 kernel `dad39370`. Published: device `c1e3679`, kernel `f4475521` (on top of `dad39370`).
 Normal boot args now include `touchscreen=1`; `thermal=1/2` is verified in RAM test boots and the
 normal image keeps `thermal=0`. UFS native reads are verified with `ufs=2 ufs_native=1
-ufs_native_check=1`: 37 spans, 481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads. Next: GPU
-Adreno 610 v2 driver (G6); G2 (LSE/LDAPR user-space emulation) still needs a check against later
-binaries.
+ufs_native_check=1`: 37 spans, 481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads. An Adreno
+610 v2 GPU bring-up test boot (with the phone's firmware in the RAM disk's `/fw/`) started the
+GPU at 300 MHz, loaded the zap shader through TrustZone, mapped the SQE/ring/fence page through
+the SMMU, ran CP `ME_INIT` and `SET_SECURE_MODE 0`, wrote `0xa6100001` into the fence page
+through the SMMU, and stopped the GPU again (`logs/gpu-a610-run5-raw.txt`); no Metal/window
+acceleration yet. Next: WCN3950 radio (G9); G2 (LSE/LDAPR user-space emulation) still needs a
+check against later binaries.
 
 ## 1a. Phone runs (RAM only, `fastboot boot`)
 
@@ -200,17 +204,24 @@ Verified on the phone (2026-12-31 – 2027-01-01, live capture + RAM test boots)
   native stats 1,854 reads, 0 errors, 481,525,760 bytes (`logs/ufs-run6-raw.txt`). Earlier runs
   3–5 failed at 4 MiB chunk boundaries; fixed UEFI slot-0 command descriptor page mapping
   (`ufshc.c`) and the loader live-log read-back buffer (`logstore.c`).
+- GPU Adreno 610 v2 bring-up: `gpu=1` test boot (firmware `a610_zap.mdt`, `a610_zap.b02`,
+  `a630_sqe.fw` in `/fw/`) logged `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`, `zap shader loaded
+  through TrustZone`, `SMMU TTBR0 ...`, `CP up: ME_INIT, SET_SECURE_MODE 0, fence word
+  0xa6100001 written through the SMMU`, `GPU STARTED`, then `stopped again after the self-test`
+  (`logs/gpu-a610-run5-raw.txt`). No Metal/window acceleration yet.
 - Fastboot: product `zephyr`, slot `a`, unlocked, hw-revision `10000`; `fastboot boot` works.
 
 Still open / waiting for drivers:
 
-- GPU A610v2 driver, WCN3950 radio, audio, camera, sensors, modem.
+- WCN3950 radio, audio, camera, sensors, modem; GPU Metal/window acceleration (the A610 v2
+  driver currently runs the bring-up self-test only).
 - Live identity of sensor bus, fingerprint variant, charger/gauge, full PMIC list and RTC source.
 
 ## 6. Run log (newest first)
 
 | Date | What | Command | Result |
 | --- | --- | --- | --- |
+| 2027-01-01 | GPU Adreno 610 v2 bring-up (`gpu=1`, firmware in `/fw/`) **verified on the phone** (RAM boot, self-test then stop) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack` with test config/root; `fastboot boot` | `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`; zap shader loaded through TrustZone; SMMU stage-1 tables (`CBAR0 0x1f300`, `TCR 0x802020`, `TCR2 0x38001`, `MAIR0 0xf404ff44`, `SCTLR 0x1167`); `CP up: ME_INIT, SET_SECURE_MODE 0, fence word 0xa6100001 written through the SMMU`; `GPU STARTED`; stopped again after the self-test (`logs/gpu-a610-run5-raw.txt`); host `adreno_a610_test` 4 scenarios, `boards.py check`, `boards_test` 101, `drivers_list_test`, `drivers_kconfig_test`, `porting_test` 48, `kernel/verify.sh` pass; normal config/root restored, normal `boot.img` untouched; no Metal yet |
 | 2027-01-01 | UFS native read (`ufs=2 ufs_native=1 ufs_native_check=1`) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `make loader`; `tools/opencore.sh validate/pack`; `fastboot boot` | earlier runs 3–5: UCD mapping fix made native reads work, but loader/native compare failed at 4 MiB boundaries with loader log bytes; fixes: `hc_uefi_map_ucd()` maps UEFI slot-0 command descriptor page `0xffffc000` separately from UTRL page `0xffff0000`; loader `log_check_buffer` decouples log read-back from shared `block_buffer`; run6: `ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads` (loader 5127 ms, native 1819 ms); native 1,854 reads, 0 errors, 481,525,760 bytes; logs `logs/ufs-run6-raw.txt`; normal args restored, `boot.img` repacked |
 | 2027-01-01 | Thermal TSENS (`thermal=1` read, `thermal=2` with low test trip) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `thermal=1 ...` then `thermal=2 cpufreq=1 th_trip=250 th_clear=200 ...` (`loader_return_after=35 return_fast=1`) | board `thermal { floor-mhz = <1000 1100>; }` added; `thermal=1` logged init rows `4 0`, floors `3 0` and hottest `30.7–31.1 C` over 40 s (Android hottest zone before test `cpu-1-3` `31.1 C`); `thermal=2` logged group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows `6 0` at run end; logs `logs/thermal-run1-raw.txt`, `logs/thermal-run2-raw.txt`; normal `thermal=0` args restored, `boot.img` repacked; `boards.py check` and 101 `boards_test` cases pass |
 | 2027-01-01 | FocalTech FT3683G touch **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `touchscreen=1 fts_trace=1 loader_return_after=35 return_fast=1` | look-only `touchscreen=-1` logged pins/votes/clocks/supplies; after EGPIO bit-12 fix ID `0x5572` firmware `0x33`; final pv2 decoder logged 9.6 MHz, ready 1079x2395 ten contacts, five touch-down events, no rejected reports (`logs/touch-run4-raw.txt`). Normal args now include `touchscreen=1`, `boot.img` repacked. Host: `boards.py check`/`doctor`/`status`, `boards_test` 101, focused touch tests, build, `verify.sh` pass; published device `c173d22`, kernel `f4475521` |
@@ -240,7 +251,7 @@ Still open / waiting for drivers:
 | G3 | Loader builds core MPIDRs as `core << core_shift`; khaje needs cluster/core layout (`0x000-0x003`, `0x100-0x103`) | cannot start kernel on A73 (`bootcpu=4` → 0x400) or use SMP | optional `cores-per-cluster = <N>` in `platform { }`: MPIDR = `((c/N) << 8) | (c % N)`; helper `core_mpidr()` / `core_number()` in `run.c` used for `bootcpu=`, core list and `small-cores` | **implemented, published, phone-verified for `bootcpu=4` and `cpus=4` (all four A73s; same-cluster order in `dad39370`)** |
 | G4 | `tools/devicetree.py` computed `small-cores` by `mpidr >> core_shift`, giving `0x1` instead of `0x0f` for khaje | wrong cluster type for kernel scheduler | same change: `from_dts` detects the clustered layout, sets `cores_per_cluster` and computes `small-cores` by core index; package now `0x0f`; test `test_cores_numbered_in_clusters` added | **implemented, published, tests pass** |
 | G5 | XNU arm64 uses 16K pages; Cortex-A53 lacks 16K, A73 has it | kernel cannot run on A53 | run kernel on A73 via loader `bootcpu=4` (`othercore.c` path); park A53s; verify on phone (topaz: gold-only 16K works) | **verified on phone**: kernel runs on core 0x100 (MPIDR 0x80000100), `cpus=1`, 16K pages OK |
-| G6 | Current `gpu-a660` driver needs A660+ with GMU register set; Adreno 610 v2 (`0x6010001`) has no GMU/cx_misc/rscc, has kgsl-smmu `0x59a0000`, gpucc, `cx_dbgc` `0x5961000`, zap region | Metal/GPU acceleration not available; software rendering works without it | new A610v2 driver path (study `hakios-sapphire-a610`, `hakios-metal`, Linux msm a6xx); add `gpu { }` / `adreno { }` data + `Scale/features`; zap shader from stock firmware | open |
+| G6 | Current `gpu-a660` driver needs A660+ with GMU register set; Adreno 610 v2 (`0x6010001`) has no GMU/cx_misc/rscc, has kgsl-smmu `0x59a0000`, gpucc, `cx_dbgc` `0x5961000`, zap region | Metal/GPU acceleration not available; software rendering works without it | new `adreno_a610.c` driver: GCC/GPUCC power, TrustZone PAS 13 zap shader, SMMU stage-1 (Sapphire A610 settings), `a630_sqe.fw` + `CP_ME_INIT`/`CP_SET_SECURE_MODE`/`CP_EVENT_WRITE` self-test; board `gpu { }` + `gpu-a610v2` | **closed 2027-01-01 for the bring-up self-test (verified on phone, `logs/gpu-a610-run5-raw.txt`); Metal/window acceleration later** |
 | G7 | Panel variant and DCS backlight clock offsets unknown | wrong panel values, no brightness control (soft dim works) | live cmdline + `gcc-khaje.c`/`dispcc-khaje.c` offsets; SM6225 has no MDSS GDSC so `dispcc-mdss-gdscr = 0` skips the check | **closed 2026-12-31**: live panel + `backlight=1/2` verified; visible brightness change not checked |
 | G8 | Touch controller is FocalTech FT3683G (SPI) or Synaptics TCM (I2C); no matching HakiOS driver today | no touch on this unit without a driver; Synaptics I2C variant unused | controller identified: FocalTech FT3683G on SPI SE2, input `fts_ts`; added `touch-ft3683g` with GENI clocks/vote, GPIO-switched supplies, tiled TLMM/EGPIO fix and `pv2` report decode | **closed 2027-01-01 (verified on phone)** |
 | G9 | Radio is WCN3950 CNSS-style, not WCN6750 ath11k | no Wi-Fi/BT | later-phase port using topaz/sapphire integrated references; firmware from phone | open (later) |
@@ -274,9 +285,9 @@ Still open / waiting for drivers:
    verified in test boots. Normal boot keeps `otg=3 touchscreen=1` with no test args; use
    `usb=2` in a test image and `workbench/usbdebug.sh` for the console channel. Reboot from
    the shell with `sysctl kern.hakios.restart_phone=1`.
-2. Next priority: GPU Adreno 610 v2 driver (G6). Do not enable `display-scan` until `adreno.c`
-   handles `dispcc-mdss-gdscr = 0`.
-3. Later: WCN3950 radio (G9), audio/camera/sensors/modem (G11), real ADB
+2. Next priority: WCN3950 radio (G9), then GPU Metal/window acceleration. Do not enable
+   `display-scan` until `adreno.c` handles `dispcc-mdss-gdscr = 0`.
+3. Later: audio/camera/sensors/modem (G11), real ADB
    transport (G13), and a check of later Darwin user binaries for LSE/LDAPR traps (G2).
 
 ## 10. Upstream watch (2026-12-31)

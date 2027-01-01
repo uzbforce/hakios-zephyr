@@ -120,7 +120,7 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 | 6 `cpufreq=1` | `cpufreq: group 0/1 …: row A -> B …, NNNN MHz` | OSM cpufreq works (verified: group 0 row 4 -> 6 at 1900 MHz, loop 34 -> 49) |
 | 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works (verified: DSI 0x5e94000 version 2.4; `backlight=2` sent and restored 265, visible change not checked) |
 | 6 `touchscreen=1` | `fts: FT3683G ID 0x5572`, firmware `0x33`, `actual SPI 9600000 Hz`, `touchscreen ready, 1079x2395, ten contacts`; with `fts_trace=1`: `fts: finger 0 DOWN at x,y` | FT3683G touch works (verified on phone: five decoded touch-down events, no rejected reports, `logs/touch-run4-raw.txt`; shell `input` program not run) |
-| 6 `gpu=1` | `adreno: NAME: Adreno 610 … (chip 0x6010001)`, numbered steps to GPU clock measured | A610v2 driver works |
+| 6 `gpu=1` | `adreno: a610: NAME: Adreno 610 v2 (chip 0x6010001)`, `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`, `zap shader loaded through TrustZone`, `CP up: ME_INIT, SET_SECURE_MODE 0, fence word 0xa6100001 written through the SMMU`, `GPU STARTED`, `stopped again after the self-test` | A610v2 GPU bring-up self-test works (verified on phone: `logs/gpu-a610-run5-raw.txt`, firmware in RAM disk `/fw/`; no Metal yet) |
 | 6 `phone_ufs_check` | `ufs: native check:` all match | kernel UFS driver reliable |
 | 6 `usb=2` | `usbdev: ue0 192.168.7.2/24 up`; `usbdev: shell listening on 192.168.7.2:2323`; host ping to 192.168.7.2 works | USB device console channel works (not ADB protocol) |
 
@@ -212,6 +212,16 @@ Notes / next action:
 | Log file | `logs/ufs-run3-raw.txt`, `logs/ufs-run4-raw.txt`, `logs/ufs-run5-raw.txt` | `logs/ufs-run6-raw.txt` |
 | Result | native driver read 604 reads, 0 errors, 153 MB before a byte mismatch; mismatches at 4 MiB offsets on `modem_a` (loader `2b 2d...` log bytes vs native/Android data) | pass: `ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads`; loader 5127 ms, native 1819 ms; native 1,854 reads, 0 errors, 481,525,760 bytes |
 | Notes / next | fixed UEFI slot-0 descriptor page map in `ufshc.c` and loader live-log read-back buffer in `logstore.c` | normal `ufs` test args removed, `boot.img` repacked; host `uefi_descriptor_elsewhere` scenario passes |
+
+### GPU Adreno 610 v2 test boot (`gpu=1`, 2027-01-01)
+
+| Item | result |
+| --- | --- |
+| Kernel / package | local A610v2 driver work (`adreno_a610.c`, `gpu-a610v2`, `gpu { }`/`adreno { }`) |
+| Boot args | normal args with `gpu=1 loader_return_after=60 return_fast=1`; RAM disk `/fw/` had `a610_zap.mdt`, `a610_zap.b02`, `a630_sqe.fw` |
+| Log file | `logs/gpu-a610-run5-raw.txt` |
+| Result | pass: `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`; `zap shader loaded through TrustZone (region 0x55615000, 4096 bytes)`; `SMMU IDR 4c017e04 20000005 00005511 TTBR0 00000000856ac000 SCTLR 0x167 TCR 0x802020 TCR2 0x38061 CBAR 0x1f300`; `CP up: ME_INIT, SET_SECURE_MODE 0, fence word 0xa6100001 written through the SMMU`; `GPU STARTED`; `stopped again after the self-test` |
+| Notes / next | earlier runs failed on the Topaz SMMU register values (`CBAR0 0x1f000`/`TCR 0x800020`/`TCR2 1`/`MAIR0 0x44`), faulting at `0xF0000000` with FSR `0x402`; using Sapphire's A610 SMMU settings fixed the walk. Normal config/root restored, normal `boot.img` untouched; Metal/window acceleration later |
 
 ## 6. Stop conditions
 

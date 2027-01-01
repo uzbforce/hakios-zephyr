@@ -106,7 +106,7 @@ Implication: HakiOS `common` builds with
 | Zap shader | `zap-shader { memory-region = <0x146>; }` → reserved memory region phandle (find name in live DTS) | [DTB] |
 | Power levels | live `gpu_available_frequencies`: 1260, 1114.8, 1025, 785, 600, 465, 320 MHz (8 levels in bin0 with 0 MHz); bin1/2 are shorter bins. Governor `msm-adreno-tz`, max 1260, min 320 | [LIVE] |
 | UBWC | `qcom,ubwc-mode = 1`; supplies `vdd`/`vddcx` | [DTB] |
-| HakiOS fit | Current `gpu-a660` driver needs A660-family with GMU registers (`gpu`, `gmu`, `gpucc`, `cx_misc`, `rscc`, `smmu`, `pdc`, `qfprom`). Khaje's node has **no GMU / cx_misc / rscc** — it is the earlier A6xx register layout with kgsl-smmu + gpucc. The current driver is not a data-only fit; a new driver path is needed. Old `hakios-sapphire-a610` has A610 Metal code to study. | [DOC]+[DTB] |
+| HakiOS fit | Current `gpu-a660` driver needs A660-family with GMU registers (`gpu`, `gmu`, `gpucc`, `cx_misc`, `rscc`, `smmu`, `pdc`, `qfprom`). Khaje's node has **no GMU / cx_misc / rscc** — it is the earlier A6xx register layout with kgsl-smmu + gpucc. A separate pre-GMU driver `adreno_a610.c` now does power, zap (PAS 13), SMMU stage-1 and a CP self-test with `gpu=1` (verified on the phone, 2027-01-01). Old `hakios-sapphire-a610` has A610 Metal code to study for user-space acceleration. | [DOC]+[DTB] |
 
 ## 8. Radio: Wi-Fi and Bluetooth
 

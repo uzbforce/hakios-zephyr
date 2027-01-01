@@ -227,7 +227,7 @@ its own `log_check_buffer` in `logstore.c`. Normal args keep UFS off; log `logs/
 | 4 | Tearing-free frames (`display-scan`, `fb_scan=1`) | `display { intf1 }` already drafted | optional; timer-drawn frames work without it; **do not enable** until `adreno.c` handles `dispcc-mdss-gdscr = 0` |
 | 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 9.6 MHz, input `fts_ts`); `touch-ft3683g` uses reset 60, IRQ 102, IOVDD 111, AVDD 35, coords 1079x2395, SE clocks/votes/pins 6/7/71/80 and `pv2` report decode | **done 2027-01-01**: ID `0x5572`, firmware `0x33`, five decoded touch-down events; normal image uses `touchscreen=1`; shell `input` not run |
 | 6 | SMP (all 4 A73) | G3 loader patch; `cpus=4`, `bootcpu=4`; confirm PSCI starts 0x100-0x103 | **done 2026-12-31**: all four A73s start (`dad39370`); A53s stay parked (16K); normal image keeps `cpus=1` |
-| 7 | GPU Adreno 610v2 (`gpu` feature, `gpu=1`, then `metal=1`) | **new driver path** for pre-GMU A6xx (no `gmu`/`cx_misc`/`rscc`; kgsl-smmu 0x59a0000, gpucc, `cx_dbgc` 0x5961000); zap shader from stock firmware; frequencies 1260…320 MHz; study `upstream/hakios-sapphire-a610` and `upstream/hakios-metal` | biggest driver task after radio; software rendering works without it |
+| 7 | GPU Adreno 610v2 (`gpu` feature, `gpu=1`, then `metal=1`) | **new driver path** for pre-GMU A6xx (no `gmu`/`cx_misc`/`rscc`; kgsl-smmu 0x59a0000, gpucc, `cx_dbgc` 0x5961000); zap shader from stock firmware; frequencies 1260…320 MHz; study `upstream/hakios-sapphire-a610` and `upstream/hakios-metal` | **bring-up self-test done 2027-01-01**: `gpu=1` with firmware in `/fw/` starts power/zap/SMMU/CP, writes `0xa6100001` through the SMMU and stops again (`logs/gpu-a610-run5-raw.txt`); Metal/window acceleration still to build |
 | 8 | UFS native (`ufs=2`, `phone_ufs_check`, then `ufs_native=1`, `phone_perf`) | loader already reads UFS; kernel's own UFS driver against `0x04804000` | **done 2027-01-01**: `ufs_native_check=1` checked 37 spans, 481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads; normal image keeps UFS off |
 | 9 | Wi-Fi + BT WCN3950 (`wifi=1`, `bt=-1/1/2`) | new driver/port for CNSS-style WCN3950 (not WCN6750 ath11k); firmware files from the phone (`bdwlan*`, `wlanmdsp`? read live), `icnss@C800000`, `wlan_msa_region@51900000`; nearest reference topaz/sapphire integrated WCN3988 | large; needs firmware reverse-engineering/porting |
 | 10 | Audio (`adsp`, codec, speaker, mic) | WCD937x codec + Bolero macros + amp chips (OCA72xxx/FS1815); ADSP firmware `adsp.mdt` from phone; new codec support (current driver is WCD938x) | large |
@@ -294,6 +294,15 @@ its own `log_check_buffer` in `logstore.c`. Normal args keep UFS off; log `logs/
   group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows
   `6 0` at run end. `boards.py check`, `doctor`, `status` and 101 `boards_test` cases pass;
   normal `thermal=0` args restored and `boot.img` repacked.
+- **2027-01-01, GPU Adreno 610 v2 bring-up**: `adreno_a610.c` powers the GPU (300 MHz from
+  GPLL0), loads the zap shader through TrustZone PAS 13, sets up SMMU context bank 0 with the
+  proven A610 settings (`CBAR0 0x1f300`, `TCR 0x802020`, `TCR2 0x38001`, `MAIR0 0xf404ff44`,
+  `SCTLR 0x1167`, PTE `nG`), loads `a630_sqe.fw` and runs `CP_ME_INIT`, `CP_SET_SECURE_MODE 0`
+  and one `CACHE_FLUSH_TS` self-test through the SMMU, then stops the GPU. Test boot
+  (`logs/gpu-a610-run5-raw.txt`, firmware in RAM disk `/fw/`) logged `powered: RBBM_STATUS 0x1,
+  gfx3d 300 MHz`, `zap shader loaded through TrustZone`, `CP up: ME_INIT, SET_SECURE_MODE 0,
+  fence word 0xa6100001 written through the SMMU`, `GPU STARTED`, and `stopped again after the
+  self-test`. Normal config/root restored and normal `boot.img` untouched; no Metal yet.
 - **2027-01-01, UFS native**: runs 3–5 proved the UEFI slot-0 command descriptor page mapping
   (`0xffffc000`, separate from UTRL `0xffff0000`) lets the kernel's own driver read UFS, but the
   loader/native compare failed at 4 MiB chunk boundaries: loader live-log read-back reused the
@@ -304,9 +313,9 @@ its own `log_check_buffer` in `logstore.c`. Normal args keep UFS off; log `logs/
 
 ## Next actions (in order)
 
-1. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
-   handles `dispcc-mdss-gdscr = 0`.
-2. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
+1. (Code) WCN3950 CNSS radio (G9), then GPU Metal/window acceleration and audio/camera/sensors/modem (G11).
+   Do not enable `display-scan` until `adreno.c` handles `dispcc-mdss-gdscr = 0`.
+2. (Code) Keep GPU firmware out of git; test boots put `/fw/` in the RAM disk.
 3. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
 4. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on
    `otg=3 touchscreen=1` and no test args (cpus=1). SMP `cpus=4` is verified in a test boot.

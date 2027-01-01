@@ -149,9 +149,8 @@ task needs it.
 
 ## Main open technical problems (see `docs/PORTING_STATUS.md` §7)
 
-- **Next items — bring-up drivers:** UFS native read (`phone_ufs_check` first), GPU Adreno 610
-  v2 pre-GMU driver (G6),
-  WCN3950 CNSS radio (G9), audio/camera/sensors/modem later (G11), Darwin user-space images and
+- **Next items — bring-up drivers:** WCN3950 CNSS radio (G9); GPU A610 v2 bring-up self-test is
+  verified (`gpu=1`, firmware in `/fw/`), with Metal/window acceleration still to build. Audio/camera/sensors/modem later (G11), Darwin user-space images and
   tools (G10). Do not enable `display-scan` until `adreno.c` handles
   `dispcc-mdss-gdscr = 0`. Real ADB protocol / `adbd` is still open: the current USB device mode
   is CDC-ECM `ue0` + live UDP console log (5140) + raw TCP console shell (2323).
@@ -176,12 +175,15 @@ INTID 19; cache coherency between loader and kernel cores; loader log in `rawdum
 auto-return; PAN/UAO guards; USB OTG host keyboard/mouse (`otg=3`, logs/auto5.txt); and USB
 device mode (`usb=2` test boot: CDC-ECM `ue0` 192.168.7.2/24, UDP console log to
 192.168.7.1:5140, raw TCP console shell on 2323; helper `workbench/usbdebug.sh`; not the ADB
-protocol); and UFS native reads (`ufs=2 ufs_native=1 ufs_native_check=1`: 37 spans,
-481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads; `logs/ufs-run6-raw.txt`).
+protocol); UFS native reads (`ufs=2 ufs_native=1 ufs_native_check=1`: 37 spans,
+481,501,184 bytes, 0 `NOT THE SAME`, 0 failed reads; `logs/ufs-run6-raw.txt`); and the Adreno
+610 v2 GPU bring-up (`gpu-a610v2`, `gpu=1` with firmware in `/fw/`: power 300 MHz, zap shader
+through TrustZone, SMMU translations, CP `ME_INIT` + `SET_SECURE_MODE 0` + fence word
+`0xa6100001` through the SMMU, stopped again; `logs/gpu-a610-run5-raw.txt`; no Metal yet).
 
 ## Next steps
 
-1. GPU A610v2, WCN3950, and G2 when a later Darwin binary traps.
+1. WCN3950 radio, GPU Metal/window service, and G2 when a later Darwin binary traps.
    Keep USB device mode off unless `usb=2` is
    set; `usb=` and `otg=` conflict and start neither. Normal image keeps `cpus=1` for now;
    `cpus=4` is verified in a test boot; touch is verified and stays on (`touchscreen=1`).

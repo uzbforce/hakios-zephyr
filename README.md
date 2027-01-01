@@ -13,7 +13,7 @@ Started 2026-12-30. Current phase: RAM boot reaches the XNU shell on one Cortex-
 keyboard/mouse works; DWC3 device mode gives a USB Ethernet live log and a raw console shell.
 Live capture (2026-12-31) fixed the phone data, and test boots verified DCS backlight, PM6125
 buttons, EPSS cpufreq, four-core SMP, the FocalTech FT3683G touch driver, the thermal limiter and
-native UFS reads. Next: GPU Adreno 610 v2 driver (G6).
+native UFS reads. RAM test boot verified the Adreno 610 v2 GPU bring-up (power, zap shader, SMMU, CP self-test; GPU stopped again). Next: WCN3950 radio (G9).
 
 ## The three repositories
 
@@ -73,11 +73,17 @@ Verified on the phone with RAM-only `fastboot boot`:
   `NOT THE SAME` bytes and 0 failed reads; the native driver did 1,854 reads with 0 errors.
   Fixes: map UEFI's command descriptor page separately (`ufshc.c`), and give the loader's live
   log read-back its own buffer (`logstore.c`); normal boot args keep UFS off.
+- GPU Adreno 610 v2 bring-up works with `gpu=1` and the phone's firmware in the RAM disk's
+  `/fw/`: `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`, zap shader loaded through TrustZone,
+  SMMU stage-1 tables mapped the SQE, ring and fence page, and the CP ran `ME_INIT`,
+  `SET_SECURE_MODE 0` and wrote `0xa6100001` through the SMMU; the driver then stopped the GPU
+  again. No Metal/window acceleration yet; normal boot args keep `gpu` off.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3 touchscreen=1` (test args are removed after each test).
 
 Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
-shell), GPU, radio, audio, camera, sensors, modem, and
+shell), GPU acceleration/Metal (the A610 v2 driver only runs the bring-up self-test), radio,
+audio, camera, sensors, modem, and
 LSE/LDAPR emulation for later Darwin user binaries. See `docs/PORTING_STATUS.md` §7 for the gap
 register.
 
