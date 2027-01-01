@@ -25,9 +25,10 @@ verified DCS backlight (`backlight=1/2`), PM6125 buttons (`buttons=1`), EPSS cpu
 (`cpufreq=1`) and the FocalTech FT3683G touch driver (`touchscreen=1`: ID `0x5572`, firmware
 `0x33`, five decoded touch-down events). SMP `cpus=4` starts all four A73 cores (MPIDR
 `0x100`–`0x103`); the first run exposed an A53 in the loader's core list, fixed in loader
-kernel `dad39370`. Published: device `c173d22`, kernel `f4475521` (on top of `dad39370`).
-Normal boot args now include `touchscreen=1`. Next: `thermal=1` and UFS native; G2
-(LSE/LDAPR user-space emulation) still needs a check against later binaries.
+kernel `dad39370`. Published: device `c1e3679`, kernel `f4475521` (on top of `dad39370`).
+Normal boot args now include `touchscreen=1`; `thermal=1/2` is verified in RAM test boots and the
+normal image keeps `thermal=0`. Next: `phone_ufs_check`/UFS native; G2 (LSE/LDAPR user-space
+emulation) still needs a check against later binaries.
 
 ## 1a. Phone runs (RAM only, `fastboot boot`)
 
@@ -36,6 +37,7 @@ Test-only args (not in the normal image): `otg_debug=1` (USB log lines on screen
 `loader_return_after=N return_fast=1` (return to loader/Android after N seconds and save the
 full kernel log to `rawdump`), `backlight=1/2` (DCS probe / write), `buttons=1` (PMIC keys),
 `cpufreq=1` (EPSS clock check), `cpus=4` (all four A73s; normal image keeps `cpus=1`),
+`thermal=1/2` (TSENS read / limiter), `th_trip=N th_clear=N` (tenths of a degree),
 `touchscreen=-1` (look only), `fts_trace=1` (log first decoded touches), `fts_spi_hz=N`
 (override SPI rate), and USB device mode: replace `otg=3` with `usb=2` (never both;
 both nonzero starts neither mode). `usb=1` probes the controller read-only, `usblog=0` stops
@@ -156,6 +158,7 @@ Package facts and status:
 | Backlight | `type = "dcs"` | tested: `backlight=1` DSI 0x5e94000 v2.4; `backlight=2` sent and restored 265 (visible change not checked) |
 | buttons | `pon = <0x008>`, `volume-up = <0x0c4>` (PM6125) | live capture + `buttons=1` test |
 | touch | FT3683G on SPI SE2 (`0x4a88000`, 9.6 MHz); reset 60, IRQ 102, IOVDD 111, AVDD 35, `coordinates = <1079 2395>`; feature `touch-ft3683g` enabled | tested on phone: ID `0x5572`, firmware `0x33`, five decoded touch-down events; normal args include `touchscreen=1` |
+| thermal | `thermal { floor-mhz = <1000 1100>; }`; SoC TSENS `0x04411000` and OSM cpufreq rows | tested on phone: `thermal=1` hottest `30.7–31.1 C` (Android `cpu-1-3` `31.1 C`); `thermal=2` held rows 6 -> 3, restored 6 at run end |
 | mic | `codec-reset = <92>` | WCD937x; driver is WCD938x-only today |
 | clocks | gcc 0x01400000, dispcc 0x05f00000; `gcc-disp-ahb-cbcr = <0x1700c>`, `dispcc-mdss-ahb-cbcr = <0x104c>`, `dispcc-mdss-gdscr = <0x0>` | live + `aosp-untested-kernel/5.15.185`; DCS tested |
 | display / tsens / cpufreq / spmi / pins / platform (gic, ufs) | from live/base DTB (see inventory §13) | addresses solid; `platform` clusters boot on core 4 |
@@ -182,20 +185,25 @@ Verified on the phone (2026-12-31 – 2027-01-01, live capture + RAM test boots)
   sent brightness (5..4095, 2 bytes MSB first) and restored 265 at run end. Visible change not checked.
 - Buttons: `buttons=1` read PMIC arbiter 0x50010000, PM6125 power-on block and GPIO5; key events.
 - CPU freq: `cpufreq=1` moved group 0 row 4 -> 6 at 1900 MHz; loop count 34 -> 49.
+- Thermal: `thermal=1` init logged rows `4 0`, floors `3 0`; hottest `30.7–31.1 C` over 40 s,
+  matching Android's hottest zone just before the test (`cpu-1-3` `31.1 C`). `thermal=2` with
+  `cpufreq=1 th_trip=250 th_clear=200` moved group 0 row 4 -> 6, held back 3 of 3 (rows
+  `5 -> 4 -> 3`) and restored rows `6 0` at run end (`logs/thermal-run1-raw.txt`,
+  `logs/thermal-run2-raw.txt`).
 - SMP: `cpus=4` boot started MPIDR `0x100`–`0x103` (all four A73s); all four processors running
   (RRRR). The first run picked an A53; loader `dad39370` lists the boot core's cluster first.
 - Fastboot: product `zephyr`, slot `a`, unlocked, hw-revision `10000`; `fastboot boot` works.
 
 Still open / waiting for drivers:
 
-- Thermal (`thermal=1/2`), GPU A610v2 driver, UFS native read, WCN3950 radio, audio, camera,
-  sensors, modem.
+- GPU A610v2 driver, UFS native read, WCN3950 radio, audio, camera, sensors, modem.
 - Live identity of sensor bus, fingerprint variant, charger/gauge, full PMIC list and RTC source.
 
 ## 6. Run log (newest first)
 
 | Date | What | Command | Result |
 | --- | --- | --- | --- |
+| 2027-01-01 | Thermal TSENS (`thermal=1` read, `thermal=2` with low test trip) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `thermal=1 ...` then `thermal=2 cpufreq=1 th_trip=250 th_clear=200 ...` (`loader_return_after=35 return_fast=1`) | board `thermal { floor-mhz = <1000 1100>; }` added; `thermal=1` logged init rows `4 0`, floors `3 0` and hottest `30.7–31.1 C` over 40 s (Android hottest zone before test `cpu-1-3` `31.1 C`); `thermal=2` logged group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows `6 0` at run end; logs `logs/thermal-run1-raw.txt`, `logs/thermal-run2-raw.txt`; normal `thermal=0` args restored, `boot.img` repacked; `boards.py check` and 101 `boards_test` cases pass |
 | 2027-01-01 | FocalTech FT3683G touch **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `touchscreen=1 fts_trace=1 loader_return_after=35 return_fast=1` | look-only `touchscreen=-1` logged pins/votes/clocks/supplies; after EGPIO bit-12 fix ID `0x5572` firmware `0x33`; final pv2 decoder logged 9.6 MHz, ready 1079x2395 ten contacts, five touch-down events, no rejected reports (`logs/touch-run4-raw.txt`). Normal args now include `touchscreen=1`, `boot.img` repacked. Host: `boards.py check`/`doctor`/`status`, `boards_test` 101, focused touch tests, build, `verify.sh` pass; published device `c173d22`, kernel `f4475521` |
 | 2026-12-31 | SMP `cpus=4` **verified on the phone**; first run exposed A53 ordering bug (loader fixed `dad39370`) | `make loader`; `kernel/build.sh`; `tools/opencore.sh validate/pack`; `fastboot boot` with `cpus=4 loader_return_after=35 return_fast=1` | live3 (old loader): `cpus=4` started `0x101, 0x3 (A53), 0x102`; live4 (core list `100 101 102 103 3 2 1`): `CPU_ON` started `0x100, 0x101, 0x102, 0x103`, `GenericARMPE: all 4 processors are running (RRRR)`, auto-return saved the log; `make loader`, `boards_test` 101 OK, `loader_boot_test` ok, `check-publishable` pass; normal args restored, `boot.img` repacked |
 | 2026-12-31 | Live capture + live device package + RAM test boots (`backlight=1/2 buttons=1 cpufreq=1`) **verified on the phone** | `bash workbench/capture_device.sh`; `tools/device.py add zephyr --from ../../ports/hakios-device-zephyr`; `kernel/build.sh -j8`; `fastboot boot`; rawdump read | `live.dts` 17,598 lines; `compare`: 36 values same, 0 differ; boot `logs/live-probe-1.txt`: board features `cpufreq-epss buttons-pmic`, cpufreq row 4 -> 6 at 1900 MHz (loop 34 -> 49), PMIC arbiter `0x50010000` + PM6125 key events, DSI 0x5e94000 v2.4 (on, video); boot `logs/live-probe-2.txt`: DCS brightness sent, restored 265, no `NOT SENT` (screen change not viewed); normal args restored; published device `a7cc28d`, kernel `7d6266cb` |
@@ -256,8 +264,8 @@ Still open / waiting for drivers:
    are verified in test boots. Normal boot keeps `otg=3 touchscreen=1` with no test args; use
    `usb=2` in a test image and `workbench/usbdebug.sh` for the console channel. Reboot from
    the shell with `sysctl kern.hakios.restart_phone=1`.
-2. Next priority: `thermal=1` (TSENS compare with Android) and `phone_ufs_check`/UFS native.
-   Do not enable `display-scan` until `adreno.c` handles `dispcc-mdss-gdscr = 0`.
+2. Next priority: `phone_ufs_check`/UFS native. Do not enable `display-scan` until `adreno.c`
+   handles `dispcc-mdss-gdscr = 0`.
 3. Later: GPU A610v2 driver (G6), WCN3950 radio (G9), audio/camera/sensors/modem (G11), real ADB
    transport (G13), and a check of later Darwin user binaries for LSE/LDAPR traps (G2).
 
@@ -282,7 +290,7 @@ Published repositories (updated 2027-01-01): workspace
 [`uzbforce/hakios-zephyr`](https://github.com/uzbforce/hakios-zephyr) (`main`; docs, workbench,
 device package as submodule), device package
 [`uzbforce/hakios-device-zephyr`](https://github.com/uzbforce/hakios-device-zephyr) (`main`,
-latest `c173d22`), and the kernel fork
+latest `c1e3679`), and the kernel fork
 [`uzbforce/hxnu-mainline-kernel`](https://github.com/uzbforce/hxnu-mainline-kernel)
 (branch `zephyr`, latest `f4475521`; default branch of the fork; base `af2c2899`, do not merge
 the rewritten `common`).

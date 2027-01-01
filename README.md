@@ -12,7 +12,8 @@ port booted from RAM via OpenCore/OpenDuet (`fastboot boot`) — **not** the And
 Started 2026-12-30. Current phase: RAM boot reaches the XNU shell on one Cortex-A73; USB OTG host
 keyboard/mouse works; DWC3 device mode gives a USB Ethernet live log and a raw console shell.
 Live capture (2026-12-31) fixed the phone data, and test boots verified DCS backlight, PM6125
-buttons, EPSS cpufreq, four-core SMP and the FocalTech FT3683G touch driver. Next: thermal and UFS.
+buttons, EPSS cpufreq, four-core SMP, the FocalTech FT3683G touch driver and the thermal limiter.
+Next: UFS native.
 
 ## The three repositories
 
@@ -63,11 +64,15 @@ Verified on the phone with RAM-only `fastboot boot`:
   test boot decoded five touch-down events with no rejected reports and posts to
   `/dev/hakios-touch`; the shell's `input` program reads that device (the program was not run in
   this test).
+- Thermal limiter works with `thermal=1` and `thermal=2`: TSENS at `0x04411000` read
+  `30.7–31.1 C`, matching Android's hottest zone `cpu-1-3` (`31.1 C`) just before the test;
+  with `cpufreq=1` and a temporary 25 °C trip point, `thermal=2` held group 0 row 6 -> 3 and
+  restored row 6 at run end. Normal image keeps `thermal=0` (no periodic log on screen).
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3 touchscreen=1` (test args are removed after each test).
 
 Not done yet: real ADB protocol / `adbd` (the device mode above is CDC-ECM plus a raw console
-shell), thermal limits, storage, GPU, radio, audio, camera, sensors, modem, and
+shell), storage, GPU, radio, audio, camera, sensors, modem, and
 LSE/LDAPR emulation for later Darwin user binaries. See `docs/PORTING_STATUS.md` §7 for the gap
 register.
 

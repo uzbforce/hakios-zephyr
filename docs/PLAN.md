@@ -206,10 +206,17 @@ Required khaje EGPIO bit-12 enable for GPIO111 and vendor `pv2` report decode (4
 8-byte records, 16-bit 1/16-pixel coordinates); normal boot args now include `touchscreen=1`.
 Shell `input` program was not run.
 
+Done 2027-01-01: **thermal limiter** (`thermal { floor-mhz = <1000 1100>; }` in `board.dts`; TSENS
+`0x04411000` and OSM cpufreq already in `soc.dtsi`). `thermal=1` RAM boot logged init rows `4 0`,
+floors `3 0`, and hottest `30.7–31.1 C` over 40 s; Android's hottest zone just before the test was
+`cpu-1-3` `31.1 C`. `thermal=2` with `cpufreq=1 th_trip=250 th_clear=200` logged group 0 row
+`4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), and restored rows `6 0` at run end
+(`logs/thermal-run1-raw.txt`, `logs/thermal-run2-raw.txt`). Normal args keep `thermal=0`.
+
 | # | Piece | What it needs here | Notes / risk |
 | --- | --- | --- | --- |
 | 1 | Buttons (`buttons-pmic`, `buttons=1`) | confirm PMIC arbiter version and PON/volume GPIO in live tree; `buttons { }` | **done 2026-12-31**: `buttons=1` read arbiter `0x50010000`, PM6125 power-on block + GPIO5, key events |
-| 2 | Thermal + CPU freq (`thermal { }`, `cpufreq-epss`, `thermal=1/2`, `cpufreq=1`) | `cpufreq { block = "osm" }` already drafted | **cpufreq=1 done 2026-12-31** (row 4 -> 6, 1900 MHz, loop 34 -> 49); `thermal=1/2` open |
+| 2 | Thermal + CPU freq (`thermal { }`, `cpufreq-epss`, `thermal=1/2`, `cpufreq=1`) | `cpufreq { block = "osm" }` already drafted; board `thermal { floor-mhz = <1000 1100>; }` | **cpufreq=1 done 2026-12-31** (row 4 -> 6, 1900 MHz, loop 34 -> 49); **thermal done 2027-01-01**: `thermal=1` hottest 30.7–31.1 C (Android 31.1 C); `thermal=2` test held group 0 rows 6 -> 3, restored 6 at run end |
 | 3 | Brightness (`backlight=1/2`) | live clock offsets: `gcc_disp_ahb_clk` 0x1700c, `disp_cc_mdss_ahb_clk` 0x104c; no MDSS GDSC → `dispcc-mdss-gdscr = 0`; `backlight { type = "dcs" }` | **done 2026-12-31**: `backlight=1` DSI 0x5e94000 v2.4; `backlight=2` sent + restored 265; visible change not checked |
 | 4 | Tearing-free frames (`display-scan`, `fb_scan=1`) | `display { intf1 }` already drafted | optional; timer-drawn frames work without it; **do not enable** until `adreno.c` handles `dispcc-mdss-gdscr = 0` |
 | 5 | Touch (`touchscreen=-1` then `1`) | controller identified live: FocalTech FT3683G on SPI SE2 (`spi@4a88000`, 9.6 MHz, input `fts_ts`); `touch-ft3683g` uses reset 60, IRQ 102, IOVDD 111, AVDD 35, coords 1079x2395, SE clocks/votes/pins 6/7/71/80 and `pv2` report decode | **done 2027-01-01**: ID `0x5572`, firmware `0x33`, five decoded touch-down events; normal image uses `touchscreen=1`; shell `input` not run |
@@ -273,14 +280,21 @@ Shell `input` program was not run.
   Host: `boards.py check`/`doctor`/`status`, `boards_test` 101 OK, focused touch tests,
   `kernel/build.sh -j8`, `verify.sh` pass. Normal args now include `touchscreen=1`; published
   device `c173d22`, kernel `f4475521`. Shell `input` program not run.
+- **2027-01-01, thermal**: added `thermal { floor-mhz = <1000 1100>; }` to `board.dts` (floors
+  from Android's `scaling_available_frequencies`: silver 1000 MHz, gold 1100 MHz). `thermal=1`
+  boot (`logs/thermal-run1-raw.txt`) logged init rows `4 0`, floors `3 0`, and hottest
+  `30.7–31.1 C` over 40 s, matching Android's hottest zone `cpu-1-3` (`31.1 C`) before the test.
+  `thermal=2 cpufreq=1 th_trip=250 th_clear=200` boot (`logs/thermal-run2-raw.txt`) logged
+  group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows
+  `6 0` at run end. `boards.py check`, `doctor`, `status` and 101 `boards_test` cases pass;
+  normal `thermal=0` args restored and `boot.img` repacked.
 
 ## Next actions (in order)
 
-1. (Phone) `thermal=1` TSENS check against Android; then `thermal=2`.
-2. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
-3. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
+1. (Phone) UFS native: `phone_ufs_check` first, then `ufs=2` / `ufs_native=1`.
+2. (Code) GPU Adreno 610 v2 driver (pre-GMU; G6). Do not enable `display-scan` until `adreno.c`
    handles `dispcc-mdss-gdscr = 0`.
-4. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
-5. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
-6. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on
+3. (Code) WCN3950 CNSS radio (G9), then audio/camera/sensors/modem (G11).
+4. (Code) G2 LSE/LDAPR emulation when a later Darwin binary traps.
+5. (Safety) Keep every test RAM-only via `fastboot boot`; normal image stays on
    `otg=3 touchscreen=1` and no test args (cpus=1). SMP `cpus=4` is verified in a test boot.

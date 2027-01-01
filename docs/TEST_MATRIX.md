@@ -67,7 +67,7 @@ BENCH_BOARD=zephyr BENCH_DEFCONFIG=phone_look ./bench run
 | `gpu=1` / `metal=1` | 0/1 | GPU driver steps / Metal user space; needs a working A610v2 driver first |
 | `fb_scan=1`, `fb_hz=120` | | command-mode panel scan sync; zephyr panels are video mode → probably not applicable; frames are drawn on a timer |
 | `backlight=1`, `backlight=2` | 1 read-only, 2 apply | needs `clocks { }` offsets + `backlight { type = "dcs" }` |
-| `thermal=1`, `thermal=2` | 1 read, 2 limit | compare temperatures with Android |
+| `thermal=1`, `thermal=2` | 1 read, 2 limit (normal image uses 0) | TSENS read / limiter; `th_trip=N th_clear=N th_critical=N` (tenths of a degree), `th_period_ms=N`; floors from board `thermal { }` |
 | `cpufreq=1` | | log `cpufreq: group N …: row A -> B …, NNNN MHz` |
 | `ddr=1`, `ddr=2` | | RPMh memory bandwidth vote |
 | `buttons=1` | | log PMIC arbiter version, keys found, each press/release |
@@ -116,7 +116,7 @@ Never on zephyr without a deliberate decision: `ufs_write=1`, the `save` profile
 | 4 (kernel) | `MiniIOMobileFramebuffer: display … on a panel of …` | UEFI framebuffer became the display |
 | 5 | launchd, then SpringBoard drawn in software | Darwin user space is up |
 | 6 `buttons=1` | `buttons: PMIC arbiter version 0x…`, key peripheral lines, press/release | PMIC arbiter + keys work (verified on phone: `0x50010000`, PM6125 power-on block + GPIO5, key events in `logs/live-probe-1.txt`) |
-| 6 `thermal=1` | `thermal: hottest sensor NN.N C` | TSENS works, plausible vs Android (not yet tested) |
+| 6 `thermal=1` | `thermal: zephyr: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows …`; `thermal: hottest sensor NN.N C (thermal=1: looking only)` | TSENS works (verified on phone: `30.7–31.1 C`, matching Android `cpu-1-3` `31.1 C` before the test; `logs/thermal-run1-raw.txt`) |
 | 6 `cpufreq=1` | `cpufreq: group 0/1 …: row A -> B …, NNNN MHz` | OSM cpufreq works (verified: group 0 row 4 -> 6 at 1900 MHz, loop 34 -> 49) |
 | 6 `backlight=1/2` | `backlight: dcs: DSI controller at …: version 2.x … (on, …)`; `NOT SENT` = wrong controller/mode | DCS brightness works (verified: DSI 0x5e94000 version 2.4; `backlight=2` sent and restored 265, visible change not checked) |
 | 6 `touchscreen=1` | `fts: FT3683G ID 0x5572`, firmware `0x33`, `actual SPI 9600000 Hz`, `touchscreen ready, 1079x2395, ten contacts`; with `fts_trace=1`: `fts: finger 0 DOWN at x,y` | FT3683G touch works (verified on phone: five decoded touch-down events, no rejected reports, `logs/touch-run4-raw.txt`; shell `input` program not run) |
@@ -192,6 +192,16 @@ Notes / next action:
 | Log file | `logs/touch-look-raw.txt` | `logs/touch-run2-raw.txt` | `logs/touch-run4-raw.txt` |
 | Result | pass: logged pin/vote/clock/supply state without starting touch | pass: `FT3683G ID 0x5572`, firmware `0x33`, GENI 9.6 MHz, `touchscreen ready, 1079x2395, ten contacts`; old FT3658U decoder decoded no touches | pass: five decoded `pv2` touch-down events, no rejected reports; shell prompt visible; earlier first full boot had ID `0x0000` until `tlmm.h` set EGPIO enable bit 12 |
 | Notes / next | fixed unpowered GPIO111 with EGPIO bit-12 enable | switched to vendor `pv2` report layout (4-byte header, 8-byte records, 16-bit 1/16-pixel coords) and accepted 84-byte idle report | normal args now include `touchscreen=1` (`boot.img` repacked); host checks `boards.py check`/`doctor`/`status`, 101 `boards_test` cases, focused touch tests, build and `verify.sh` pass; `input` program not run |
+
+### Thermal test boots (`thermal`, 2027-01-01)
+
+| Item | run 1: read only | run 2: limiter with temporary trip |
+| --- | --- | --- |
+| Kernel / package | local thermal work (board `thermal { floor-mhz = <1000 1100>; }`) | same |
+| Boot args | `... thermal=1 bootcpu=4 otg=3 touchscreen=1 loader_return_after=35 return_fast=1` | `... thermal=2 cpufreq=1 th_trip=250 th_clear=200 bootcpu=4 otg=3 touchscreen=1 loader_return_after=35 return_fast=1` |
+| Log file | `logs/thermal-run1-raw.txt` | `logs/thermal-run2-raw.txt` |
+| Result | pass: init rows `4 0`, floors `3 0`; hottest `30.7–31.1 C` over 40 s; Android hottest zone before test `cpu-1-3` `31.1 C` | pass: group 0 row `4 -> 6` (1900 MHz, loop 40 -> 49); held back `1 -> 2 -> 3 of 3` (rows `5 -> 4 -> 3`); `at the run's end: the groups back at rows 6 0` |
+| Notes / next | `thermal=1` read only, no rows written; normal image keeps `thermal=0` | low thresholds were test-only; normal `thermal=0` args restored, `boot.img` repacked; board check and 101 `boards_test` cases pass |
 
 ## 6. Stop conditions
 

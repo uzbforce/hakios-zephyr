@@ -135,8 +135,8 @@ task needs it.
 - Normal boot args: `-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1
   thermal=0 bootcpu=4 otg=3 touchscreen=1`. Test-only args: `otg_debug=1`, `otg_poll_us=N`,
   `loader_return_after=N return_fast=1`, `backlight=1/2`, `buttons=1`, `cpufreq=1`, `cpus=4`
-  (tested: four A73s), `touchscreen=-1` (look only), `fts_trace=1`, `fts_spi_hz=N`. USB
-  device mode test boot: replace `otg=3` with `usb=2`
+  (tested: four A73s), `thermal=1/2`, `th_trip=N th_clear=N`, `touchscreen=-1` (look only),
+  `fts_trace=1`, `fts_spi_hz=N`. USB device mode test boot: replace `otg=3` with `usb=2`
   (`usb=1` probe only; `usb=` and `otg=` together start neither); host helper
   `workbench/usbdebug.sh {net,log,shell,status}`. Reboot from the shell:
   `sysctl kern.hakios.restart_phone=1`.
@@ -149,8 +149,8 @@ task needs it.
 
 ## Main open technical problems (see `docs/PORTING_STATUS.md` §7)
 
-- **Next items — bring-up drivers:** `thermal=1/2`
-  TSENS check, UFS native read (`phone_ufs_check` first), GPU Adreno 610 v2 pre-GMU driver (G6),
+- **Next items — bring-up drivers:** UFS native read (`phone_ufs_check` first), GPU Adreno 610
+  v2 pre-GMU driver (G6),
   WCN3950 CNSS radio (G9), audio/camera/sensors/modem later (G11), Darwin user-space images and
   tools (G10). Do not enable `display-scan` until `adreno.c` handles
   `dispcc-mdss-gdscr = 0`. Real ADB protocol / `adbd` is still open: the current USB device mode
@@ -162,7 +162,9 @@ task needs it.
 Done and verified on the phone: live capture (2026-12-31) and live-derived package `a7cc28d`
 (active panel `p19a_38_0e_0a_mp`, FT3683G SPI, 4 GB RAM, A610v2); FocalTech FT3683G SPI touch
 (`touchscreen=1`, kernel `f4475521`, package `c173d22`: ID `0x5572`, firmware `0x33`, GENI SPI
-9.6 MHz, five decoded touch-down events, no rejected reports; shell `input` not run); DCS backlight
+9.6 MHz, five decoded touch-down events, no rejected reports; shell `input` not run); thermal
+limiter (`thermal=1`: TSENS hottest 30.7–31.1 C, matching Android `cpu-1-3` 31.1 C; `thermal=2`
+test held group 0 rows 6 -> 3 and restored 6; normal image keeps `thermal=0`); DCS backlight
 (`backlight=1` DSI probe, `backlight=2` brightness sent/restore 265; no MDSS GDSC so kernel
 `7d6266cb` skips the GDSC check when offset is 0; visible change not checked); `buttons-pmic`
 (`buttons=1`: PMIC arbiter 0x50010000, PM6125 keys); `cpufreq-epss` (`cpufreq=1`: group 0
@@ -178,8 +180,8 @@ protocol).
 
 ## Next steps
 
-1. `thermal=1` (TSENS compare with Android), UFS native (`phone_ufs_check`), GPU A610v2,
-   WCN3950, and G2 when a later Darwin binary traps. Keep USB device mode off unless `usb=2` is
+1. UFS native (`phone_ufs_check`), GPU A610v2, WCN3950, and G2 when a later Darwin binary traps.
+   Keep USB device mode off unless `usb=2` is
    set; `usb=` and `otg=` conflict and start neither. Normal image keeps `cpus=1` for now;
    `cpus=4` is verified in a test boot; touch is verified and stays on (`touchscreen=1`).
 2. Save every successful update: commit/push per the rules above; keep normal boot args at
