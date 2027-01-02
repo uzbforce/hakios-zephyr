@@ -1,10 +1,12 @@
 # Porting status — zephyr
 
-Snapshot: **2027-01-01**. Phone boots via `fastboot boot` (RAM only). Normal image (`otg=3 touchscreen=1`)
+Snapshot: **2027-01-02**. Phone boots via `fastboot boot` (RAM only). Normal image (`otg=3 touchscreen=1`)
 reaches the OpenCore boot menu, runs `startup.sh` and reaches the shell on one Cortex-A73. Test
 image (`usb=2`) also gives a CDC-ECM USB link with a live console log and a raw console shell.
 Live capture is done (2026-12-31); test boots verified DCS backlight, PM6125 buttons, EPSS cpufreq
-and SMP on all four A73s (`cpus=4`, loader `dad39370`). Read `PLAN.md` for the phase definitions
+and SMP on all four A73s (`cpus=4`, loader `dad39370`). A 900 s test boot with `cpus=4 cpufreq=1`
+booted Darwin 16.5 user space to the SpringBoard UI; the display kept drawing frames to the end
+(about 9 fps steady, about 20 fps while moving). Read `PLAN.md` for the phase definitions
 and `HARDWARE_INVENTORY.md` for the phone's facts.
 
 ## 1. One-line state
@@ -33,8 +35,10 @@ ufs_native_check=1`: 37 spans, 481,501,184 bytes, 0 `NOT THE SAME`, 0 failed rea
 GPU at 300 MHz, loaded the zap shader through TrustZone, mapped the SQE/ring/fence page through
 the SMMU, ran CP `ME_INIT` and `SET_SECURE_MODE 0`, wrote `0xa6100001` into the fence page
 through the SMMU, and stopped the GPU again (`logs/gpu-a610-run5-raw.txt`); no Metal/window
-acceleration yet. Next: WCN3950 radio (G9); G2 (LSE/LDAPR user-space emulation) still needs a
-check against later binaries.
+acceleration yet. Darwin 16.5 user space (launchd, daemons and SpringBoard) reached the UI in a
+900 s test boot with `cpus=4 cpufreq=1`; the display drew continuously until return (about 9 fps
+steady, 20 fps while moving). Next: WCN3950 radio (G9); G2 (LSE/LDAPR user-space emulation) still
+needs a check against later binaries.
 
 ## 1a. Phone runs (RAM only, `fastboot boot`)
 
@@ -209,6 +213,13 @@ Verified on the phone (2026-12-31 – 2027-01-01, live capture + RAM test boots)
   through TrustZone`, `SMMU TTBR0 ...`, `CP up: ME_INIT, SET_SECURE_MODE 0, fence word
   0xa6100001 written through the SMMU`, `GPU STARTED`, then `stopped again after the self-test`
   (`logs/gpu-a610-run5-raw.txt`). No Metal/window acceleration yet.
+- Darwin 16.5 user space: a 900 s test boot with `cpus=4 cpufreq=1` ran `launchd`, the daemons
+  and SpringBoard to the UI. `GenericARMPE: all 4 processors are running (RRRR)`; `cpufreq:
+  group 0 (4 of our cores): row 4 -> 6 of the frequency table, 1900 MHz`. Boot UI swaps began at
+  81 s; after LaunchServices registered the 142 applications, the boot UI cleared at 299 s and
+  SpringBoard frames began at 324 s. The framebuffer driver logged 43–52 frames in about 5 s
+  (8–10 fps) and 16–22 fps while moving, through 908 s; no panic
+  (`logs/ios165-flash18-raw.txt`). The user saw the device boot on screen.
 - Fastboot: product `zephyr`, slot `a`, unlocked, hw-revision `10000`; `fastboot boot` works.
 
 Still open / waiting for drivers:
@@ -221,6 +232,7 @@ Still open / waiting for drivers:
 
 | Date | What | Command | Result |
 | --- | --- | --- | --- |
+| 2027-01-02 | Darwin 16.5 user space and SpringBoard UI **seen on the phone** (RAM boot, `cpus=4 cpufreq=1`, 900 s) | `kernel/build.sh`; `mkjobs.py` / `mkapfs.py` test root; `tools/opencore.sh validate/pack` test config; `fastboot boot` with `cpus=4 cpufreq=1 loader_return_after=900 return_fast=1` | `GenericARMPE: all 4 processors are running (RRRR)`; `cpufreq: group 0 (4 of our cores): row 4 -> 6 of the frequency table, 1900 MHz`; boot UI swaps at 81–82 s; LaunchServices registered 142 apps; boot UI cleared at 299 s; SpringBoard frames from 324 s through 907 s at 43–52 frames per ~5 s (about 9 fps) and 16–22 fps while moving; no panic; user saw the device boot; `logs/ios165-flash18-raw.txt`; `kernel/verify.sh` pass (231 overlay files, 7 patches); test kernel changes exported and published as kernel `1ad1bb7f`; normal `boot/opencore/out/mivendor/boot.img` untouched |
 | 2027-01-01 | GPU Adreno 610 v2 bring-up (`gpu=1`, firmware in `/fw/`) **verified on the phone** (RAM boot, self-test then stop) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack` with test config/root; `fastboot boot` | `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`; zap shader loaded through TrustZone; SMMU stage-1 tables (`CBAR0 0x1f300`, `TCR 0x802020`, `TCR2 0x38001`, `MAIR0 0xf404ff44`, `SCTLR 0x1167`); `CP up: ME_INIT, SET_SECURE_MODE 0, fence word 0xa6100001 written through the SMMU`; `GPU STARTED`; stopped again after the self-test (`logs/gpu-a610-run5-raw.txt`); host `adreno_a610_test` 4 scenarios, `boards.py check`, `boards_test` 101, `drivers_list_test`, `drivers_kconfig_test`, `porting_test` 48, `kernel/verify.sh` pass; normal config/root restored, normal `boot.img` untouched; no Metal yet |
 | 2027-01-01 | UFS native read (`ufs=2 ufs_native=1 ufs_native_check=1`) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `make loader`; `tools/opencore.sh validate/pack`; `fastboot boot` | earlier runs 3–5: UCD mapping fix made native reads work, but loader/native compare failed at 4 MiB boundaries with loader log bytes; fixes: `hc_uefi_map_ucd()` maps UEFI slot-0 command descriptor page `0xffffc000` separately from UTRL page `0xffff0000`; loader `log_check_buffer` decouples log read-back from shared `block_buffer`; run6: `ufs: native check done: 37 spans, 481501184 bytes, 0 NOT THE SAME, 0 failed reads` (loader 5127 ms, native 1819 ms); native 1,854 reads, 0 errors, 481,525,760 bytes; logs `logs/ufs-run6-raw.txt`; normal args restored, `boot.img` repacked |
 | 2027-01-01 | Thermal TSENS (`thermal=1` read, `thermal=2` with low test trip) **verified on the phone** (RAM boot) | `kernel/build.sh -j8`; `tools/opencore.sh validate/pack`; `fastboot boot` with `thermal=1 ...` then `thermal=2 cpufreq=1 th_trip=250 th_clear=200 ...` (`loader_return_after=35 return_fast=1`) | board `thermal { floor-mhz = <1000 1100>; }` added; `thermal=1` logged init rows `4 0`, floors `3 0` and hottest `30.7–31.1 C` over 40 s (Android hottest zone before test `cpu-1-3` `31.1 C`); `thermal=2` logged group 0 row `4 -> 6` (1900 MHz), held back 3 of 3 (rows `5 -> 4 -> 3`), restored rows `6 0` at run end; logs `logs/thermal-run1-raw.txt`, `logs/thermal-run2-raw.txt`; normal `thermal=0` args restored, `boot.img` repacked; `boards.py check` and 101 `boards_test` cases pass |
@@ -313,5 +325,5 @@ device package as submodule), device package
 [`uzbforce/hakios-device-zephyr`](https://github.com/uzbforce/hakios-device-zephyr) (`main`,
 latest `c1e3679`), and the kernel fork
 [`uzbforce/hxnu-mainline-kernel`](https://github.com/uzbforce/hxnu-mainline-kernel)
-(branch `zephyr`, latest `f4475521`; default branch of the fork; base `af2c2899`, do not merge
+(branch `zephyr`, latest `1ad1bb7f`; default branch of the fork; base `af2c2899`, do not merge
 the rewritten `common`).

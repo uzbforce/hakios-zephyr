@@ -223,6 +223,16 @@ Notes / next action:
 | Result | pass: `powered: RBBM_STATUS 0x1, gfx3d 300 MHz`; `zap shader loaded through TrustZone (region 0x55615000, 4096 bytes)`; `SMMU IDR 4c017e04 20000005 00005511 TTBR0 00000000856ac000 SCTLR 0x167 TCR 0x802020 TCR2 0x38061 CBAR 0x1f300`; `CP up: ME_INIT, SET_SECURE_MODE 0, fence word 0xa6100001 written through the SMMU`; `GPU STARTED`; `stopped again after the self-test` |
 | Notes / next | earlier runs failed on the Topaz SMMU register values (`CBAR0 0x1f000`/`TCR 0x800020`/`TCR2 1`/`MAIR0 0x44`), faulting at `0xF0000000` with FSR `0x402`; using Sapphire's A610 SMMU settings fixed the walk. Normal config/root restored, normal `boot.img` untouched; Metal/window acceleration later |
 
+### Darwin 16.5 user space and SpringBoard UI boot (`cpus=4 cpufreq=1`, 2027-01-02)
+
+| Item | result |
+| --- | --- |
+| Kernel / userland | local XNU changes (`kernel/verify.sh` pass: 231 overlay files, 7 patches) + test userland root with `com.apple.mobileactivationd` job |
+| Boot args | `-v cpus=4 cpufreq=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1 thermal=0 bootcpu=4 otg=3 touchscreen=1 ufs=2 root_apfs=ufs_dsu loader_return_after=900 return_fast=1 ool_port_array_enforced=0 ipc_legacy=1` (test config/root in `logs/efi-165-flash`) |
+| Log file | `logs/ios165-flash18-raw.txt` |
+| Result | pass: `GenericARMPE: all 4 processors are running (RRRR)`; `cpufreq: group 0 (4 of our cores): row 4 -> 6 of the frequency table, 1900 MHz`; boot UI swaps at 81–82 s; boot UI cleared at 299 s; SpringBoard frames from 324 s through 907 s; 43–52 frames per ~5 s (about 9 fps steady), 16–22 fps while moving; no panic; user saw the device boot on screen |
+| Notes / next | LaunchServices registers 142 applications from `/Applications` at every boot; with `cpus=4 cpufreq=1` this took about 300 s on the phone. `rwtouch wait` diagnostic notifications did not appear in the log. Normal `boot/opencore/out/mivendor/boot.img` untouched; test config/root stay in `logs/efi-165-flash` |
+
 ## 6. Stop conditions
 
 - OpenDuet red screen: photograph, reboot, do not repeat until the cause is fixed on host/QEMU.
